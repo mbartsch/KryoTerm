@@ -1,0 +1,203 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestStoreRustCompatibility(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "data.json")
+	fixture := `{
+		"hosts":[{"id":"h1","label":"Warehouse","address":"warehouse.test","group":"Ops","key_id":"key1"},
+			{"id":"h2","protocol":"Telnet","address":"console.test","port":23,"group":"Ops","latin1":true}],
+		"identities":[{"id":"i1","label":"Identity","username":"user","key_id":"key1"}],
+		"keys":[{"id":"key1","label":"Key","kind":"ssh-ed25519","public":"ssh-ed25519 TEST"}],
+		"snippets":[{"id":"s1","name":"Date","script":"date","package":"System"}],
+		"rules":[{"id":"r1","label":"SSH","host_id":"h1","kind":"Dynamic","bind_port":1080}],
+		"known_hosts":[{"host":"warehouse.test","port":22,"key":"ssh-ed25519 TEST"}],
+		"logs":[{"id":"l1","title":"Warehouse","target":"warehouse.test","result":"Closed"}],
+		"settings":{"cursor_blink":false,"serial":{"path":"COM3","baud":115200}}
+	}`
+	if err := os.WriteFile(path, []byte(fixture), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := OpenStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := store.Snapshot()
+	host, found := store.Host("h1")
+	if !found || host.Protocol != ProtocolSSH || host.Port != 22 || host.Title() != "Warehouse" || *host.KeyID != "key1" {
+		t.Fatalf("unexpected host: %+v", host)
+	}
+	if groups := before.Groups(); !reflect.DeepEqual(groups, []string{"Ops"}) {
+		t.Fatalf("unexpected groups: %v", groups)
+	}
+	if before.Settings.CursorBlink || !before.Settings.RightClickPaste || before.Settings.Serial.DataBits != 8 || before.Settings.Serial.Baud != 115200 {
+		t.Fatalf("unexpected settings: %+v", before.Settings)
+	}
+	*host.KeyID = "changed"
+	*before.Identities[0].KeyID = "changed"
+	intended := store.Snapshot()
+	if *intended.Hosts[0].KeyID != "key1" || *intended.Identities[0].KeyID != "key1" {
+		t.Fatal("snapshot mutation escaped")
+	}
+	intentionalErr := errors.New("stop")
+	if err := store.Update(func(data *Data) error {
+		data.Hosts = nil
+		return intentionalErr
+	}); !errors.Is(err, intentionalErr) {
+		t.Fatalf("unexpected update error: %v", err)
+	}
+	if err := store.Update(func(data *Data) error {
+		data.Identities = nil
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := OpenStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	intended.Identities = []Identity{}
+	if got := reopened.Snapshot(); !reflect.DeepEqual(got, intended) {
+		t.Fatalf("reopened store differs: %+v", got)
+	}
+}
+
+func TestStoreRefusesCorruptData(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "data.json")
+	const corrupt = `{"hosts": [`
+	if err := os.WriteFile(path, []byte(corrupt), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenStore(dir); err == nil {
+		t.Fatal("opened corrupt store")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil || string(raw) != corrupt {
+		t.Fatalf("unreadable store changed: %q, %v", raw, err)
+	}
+}
+
+func TestStoreSSHConfigAndQuickConnect(t *testing.T) {
+	store, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := "Host *\n User ignored\nHost web\n HostName 10.1.1.2\n Port=2200\n User me\nMatch host other\n HostName ignored\n"
+	for _, expected := range []int{1, 0} {
+		added, err := store.ImportSSHConfig(config)
+		if err != nil || added != expected {
+			t.Fatalf("imported %d, want %d: %v", added, expected, err)
+		}
+	}
+	host := store.Snapshot().Hosts[0]
+	if host.Title() != "web" || host.Address != "10.1.1.2" || host.Username != "me" || host.Port != 2200 {
+		t.Fatalf("unexpected imported host: %+v", host)
+	}
+	for _, tc := range []struct {
+		input, protocol, user, address string
+		port                           uint16
+	}{
+		{"ssh root@example.com -p 2222", ProtocolSSH, "root", "example.com", 2222},
+		{"me@[::1]:23", ProtocolSSH, "me", "::1", 23},
+		{"ssh -l user box", ProtocolSSH, "user", "box", 22},
+		{"telnet console", ProtocolTelnet, "", "console", 23},
+		{"telnet console 2323", ProtocolTelnet, "", "console", 2323},
+	} {
+		host, err := ParseQuickConnect(tc.input)
+		if err != nil || host.Protocol != tc.protocol || host.Username != tc.user || host.Address != tc.address || host.Port != tc.port {
+			t.Errorf("%q => %+v, %v", tc.input, host, err)
+		}
+	}
+	for _, input := range []string{"two words", "user@", "user@-host", "box:0", "[::1]bad", "telnet console -1", "ssh -oProxyCommand=foo"} {
+		if _, err := ParseQuickConnect(input); err == nil {
+			t.Errorf("accepted %q", input)
+		}
+	}
+}
+
+func TestStoreKeyPathAndSessionLogLimit(t *testing.T) {
+	store, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := NewRecordID()
+	const fake = "fixture key data"
+	if err := store.WriteKey(id, []byte(fake)); err != nil {
+		t.Fatal(err)
+	}
+	path, err := store.KeyPath(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil || string(raw) != fake {
+		t.Fatalf("unexpected key fixture: %v", err)
+	}
+	for _, bad := range []string{"../data.json", "CON", "C:\\Windows\\anything", strings.Repeat("x", 32)} {
+		if _, err := store.KeyPath(bad); err == nil {
+			t.Errorf("accepted key ID %q", bad)
+		}
+	}
+	if err := store.Update(func(data *Data) error {
+		data.Logs = make([]LogEntry, MaxSessionLogs)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AddLog(LogEntry{Title: "Recent"}); err != nil {
+		t.Fatal(err)
+	}
+	logs := store.Snapshot().Logs
+	if len(logs) != MaxSessionLogs || logs[0].Title != "Recent" || logs[0].ID == "" {
+		t.Fatal("log was not prepended and capped")
+	}
+}
+
+func TestMoveLegacyStoreDir(t *testing.T) {
+	base := t.TempDir()
+	legacy, dir := filepath.Join(base, "termdeck"), filepath.Join(base, "kryoterm")
+	if err := moveLegacyStoreDir(dir); err != nil {
+		t.Fatalf("move with no legacy folder: %v", err)
+	}
+	// An empty new folder, for example from an earlier run, must not hide the old data.
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(legacy, "keys"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(legacy, "data.json"), []byte(`{"hosts":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := moveLegacyStoreDir(dir); err != nil {
+		t.Fatalf("move legacy folder: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "data.json")); err != nil {
+		t.Fatalf("data not moved: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "keys")); err != nil {
+		t.Fatalf("keys folder not moved: %v", err)
+	}
+	if _, err := os.Stat(legacy); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("legacy folder left behind: %v", err)
+	}
+	// Once the new folder holds data, a legacy folder is left alone.
+	if err := os.Mkdir(legacy, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := moveLegacyStoreDir(dir); err != nil {
+		t.Fatalf("second move: %v", err)
+	}
+	if _, err := os.Stat(legacy); err != nil {
+		t.Fatalf("legacy folder touched after the move: %v", err)
+	}
+}

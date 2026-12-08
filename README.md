@@ -1,0 +1,135 @@
+# KryoTerm
+
+KryoTerm opens as a native desktop window. The interface is built with [MyGo](https://github.com/egoist/mygo) v1.0.0-beta.7 in native UI mode, with no webview. Terminals use MyGo's terminal plugin, which renders with libghostty-vt.
+
+## Build
+
+Build with Go 1.27.3 or later, the minimum MyGo requires.
+
+### Patched MyGo (temporary)
+
+KryoTerm builds against a patched copy of MyGo, through this line in `go.mod`:
+
+```
+replace github.com/egoist/mygo => ../mygo-local
+```
+
+`../mygo-local` is MyGo v1.0.0-beta.7 plus one fix, `patches/mygo-beta7-terminal-view-remount.patch`, on the branch `kryoterm-beta7-fix` of the MyGo clone in `../mygo`. Without the fix, a terminal made again by a layout change (for example, splitting side by side) draws its output late, and typing in it lags. To set up the copy on another machine, from this folder:
+
+```sh
+git clone https://github.com/egoist/mygo.git ../mygo
+git -C ../mygo worktree add -b kryoterm-beta7-fix ../mygo-local v1.0.0-beta.7
+git -C ../mygo-local am "$PWD/patches/mygo-beta7-terminal-view-remount.patch"
+```
+
+The fix is already merged into MyGo upstream ([egoist/mygo#3164](https://github.com/egoist/mygo/pull/3164)), but after v1.0.0-beta.7 was tagged, so beta.7 does not have it. It should ship in v1.0.0-beta.8. Check the [MyGo releases](https://github.com/egoist/mygo/releases) from time to time. Once a release has the fix:
+
+1. Delete the `replace` line from `go.mod`.
+2. Update to the release that has the fix: `go get github.com/egoist/mygo@<version>` and `go mod tidy`.
+3. Run `go test ./...`, and check that typing in the left pane of a side-by-side split shows each key at once.
+
+```sh
+go build .                                  # development build
+go test ./...
+go build -ldflags=-H=windowsgui -o kryoterm.exe .   # Windows release build, no console window
+```
+
+On Windows, the release build uses the GUI subsystem, so it starts without a console window. OpenSSH's password prompts still work, because they read the program's redirected standard output. `TestAskpassFromGUIExecutable` checks this; set `KRYOTERM_TEST_CREDENTIALS=1` to run it with a temporary keychain entry.
+
+### libghostty-vt
+
+The terminal needs the libghostty-vt shared library (`ghostty-vt.dll` on Windows, `libghostty-vt.so` on Linux, `libghostty-vt.dylib` on macOS). MyGo looks for it in this order:
+
+1. `$MYGO_GHOSTTY_VT`
+2. the app's resources directory
+3. next to the executable
+4. a checked download cache: `%LocalAppData%\mygo\natives\<sha256>` on Windows
+
+A plain `go build` executable downloads the library into that cache on first start. To run offline, ship the library next to `kryoterm.exe`. `mygo build` bundles it for you. The Windows library in this folder is the one MyGo pins (SHA-256 `53e8e2dd…665da41`). If the library cannot load, KryoTerm still opens, and the panes say the terminal is unavailable.
+
+## Run
+
+Run the executable to open the KryoTerm window. Started from a terminal, it returns the prompt at once: the window runs in a process of its own, which closing the terminal does not end. Add `--foreground` to keep the terminal until the app quits, for example to see its log. The window has:
+
+- **Tabs,** in the style of Tabby. Each tab has a status dot (green while the session runs, grey once it has ended) and a close button at its trailing edge. The open tabs have an accent line on top.
+- **Its own title bar.** The tab strip drags the window, and KryoTerm draws the minimize, maximize and close buttons, as Termius does. macOS keeps its traffic lights.
+- **Panes without a header,** since the tab names the session. The pane you are typing in has an accent border. When a session ends, a strip at the bottom of its pane offers Reconnect and Close. The **◫** button at the end of the title bar splits side by side or top and bottom, or goes back to one pane. Splitting asks what goes in the new pane: another open session, a new local shell, or a new connection. Drag the divider to resize.
+- **Links.** Ctrl+click (Command+click on macOS) an http or https link in a terminal to open it in your browser. Other kinds of link do nothing. Turn this off with **Open links** in Settings → Terminal.
+- **A tab menu.** Right-click a tab to undock its session into a window of its own or dock it back, to reconnect an ended session, to change the layout, or to close it. Closing the undocked window also docks the session.
+- **A ≡ menu** with New local shell, Connect…, Sessions (a list of open sessions) and Library.
+- **Library and SFTP buttons.** **SFTP** lists your saved SSH hosts and open SSH sessions, with a search box. Click one to browse its files. **Quick connect** browses any other server: type `user@host` or an SSH config alias, and a port if needed.
+- **A + button** after the tabs. It opens the connect dialog for SSH, Telnet, Serial or SFTP.
+- **A menu bar with shortcuts:**
+  - New local shell: Ctrl+Shift+T
+  - Connect…: Ctrl+Shift+N
+  - Library: Ctrl+Shift+L
+  - Close tab: Ctrl+Shift+W
+
+When no session is open, the window shows your saved hosts as cards. Click a card to connect. Cards are sorted by last use by default; you can also sort by name, address, or group.
+
+- **Last use** comes from the session logs, plus any connections made since the app started.
+- **Show groups** splits the cards into sections by group.
+- **New group** names a group and moves the hosts you select into it.
+
+A group exists only while at least one host is in it, because a host's group is stored on the host record.
+
+Hosts show an icon for their operating system in the cards and in the Library.
+
+- **Detection.** KryoTerm reads the system from the login banner, the first 4 KiB a session prints (for example "Welcome to Ubuntu 22.04"). It runs no commands on the server. A host shows a generic server icon until a banner names its system.
+- **Systems it recognizes:** Ubuntu, Debian, Raspberry Pi OS, Fedora, CentOS, Red Hat, Rocky, Alma, Amazon Linux, Arch, Manjaro, Alpine, openSUSE, Mint, Kali, NixOS, Gentoo, Proxmox, TrueNAS, Synology, OpenWrt, FreeBSD, OpenBSD, macOS, Windows and generic Linux.
+- **Choosing an icon.** Right-click a card, or use its **⋯** button, then pick from the **Icon** menu. A chosen icon is not replaced by detection. Pick **Detect automatically** to detect it again.
+- **Storage.** Icons are saved in `host-os.json` next to `data.json`. The saved data's format does not change, so the Rust application still reads it.
+- **Look.** Icons are colored monogram tiles drawn by KryoTerm, not other apps' logos.
+
+Closing a running session asks first. **Don't ask again** stops the question: for a saved host it sets `skip_close_confirm` on that host; for other sessions it sets it in the settings.
+
+### Browser mode
+
+Run `kryoterm --web` to use the previous browser interface. The browser assets are embedded and unchanged. The executable serves them on a loopback URL and opens your default browser. Keep the executable running while you use the app. Add `--no-browser` to print the URL without opening a browser.
+
+On Windows, the release build has no console of its own. It prints the URL to the console it was started from, or to redirected output. If you start it from Explorer, nothing is printed, so use `--web` without `--no-browser` there. The browser terminal uses xterm.js 6.0.0 and Fit Addon 0.11.0. Their licenses are in `web/vendor`. The build has no npm install step.
+
+### Unknown or changed host keys
+
+SSH checks host keys strictly. If a connection fails because the server's host key is unknown or has changed, KryoTerm scans the host's keys and shows their fingerprints. You can then do one of three things:
+
+- **Save and connect**: adds the keys to KryoTerm's known hosts.
+- **Replace and connect**: removes the keys saved for that host and port first. It is offered when keys are already saved or the key changed.
+- **Don't connect**: leaves the connection failed.
+
+For a changed key, KryoTerm offers only scanned keys that match the fingerprint OpenSSH reported for the server. Compare fingerprints with the server's administrator before trusting them. Your `~/.ssh/known_hosts` file is never edited.
+
+### Transports and credentials
+
+SSH, forwarding and SFTP use the system OpenSSH client. The serial and local terminal transports use the operating system directly. Linux credential storage requires `secret-tool`. Build with cgo enabled on macOS to use the native Keychain.
+
+## Library
+
+The Library shows hosts as cards, like the home screen. Click a card to connect; its **⋯** button or a right-click lists its other actions.
+
+The Library manages saved hosts, keys, identities, port forwards, snippets, known hosts, settings and session logs. Use **Verify keys** on a saved SSH host to scan its public keys. Compare the fingerprints before trusting them.
+
+Import OpenSSH configuration from pasted text or a file. You can also import Windows PuTTY sessions, and Termius JSON or IndexedDB data. The Termius importer uses the local OS keychain to read protected records. It imports passwords and private keys only when you select that option.
+
+## Settings
+
+Open **Settings…** from the ≡ menu, or press Ctrl+, (Command+, on macOS). Settings opens in a window of its own, so you can move it off the terminals, or onto another screen, and watch them change. Opening it again brings that window to the front. Changes save and apply to open terminals at once. The window has four sections:
+
+- **Appearance:** interface theme (dark, light or match system), 14 terminal color schemes with a live preview, font family, font size (10 to 32), line height and ligatures.
+- **Terminal:** cursor shape and blinking, scrollback, copy on select, right-click paste, and terminal type.
+- **Connections:** keepalive and the local shell.
+- **Serial:** default serial port options.
+
+The native terminal has no option to brighten bold text, so it ignores **Brighten bold colors**; browser mode still applies it. Native scrollback is a byte budget of about 160 bytes per configured line.
+
+## Data
+
+KryoTerm reads the Rust application's saved data format and keeps it in a folder named `kryoterm`. When it starts, KryoTerm renames a data folder from before the rename (`termdeck`) to `kryoterm`, and it moves each saved password from the old keychain name (`termdeck`) to `kryoterm` the first time it reads it. The Rust application still uses the old names, so it no longer sees data that KryoTerm has moved. Set `KRYOTERM_DATA` to an alternate directory to test with a separate library. Close the Rust application before you edit the same library in Go.
+
+## Automation
+
+Builds tagged `e2e` include MyGo's automation plugin. Set `MYGO_AUTOMATION` to a socket path and drive the window with `mygo-automation`:
+
+```sh
+go build -tags e2e -o kryoterm-e2e.exe .
+```

@@ -1,0 +1,148 @@
+package main
+
+import (
+	"context"
+	"strconv"
+	"strings"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// hostKeyRequest asks what to do about an SSH connection that ended on an
+// unknown or changed host key: save the key, replace the saved ones, or
+// leave the connection failed.
+type hostKeyRequest struct {
+	tab     *tab
+	problem hostKeyProblem
+	// saved is set when KryoTerm has keys saved for the host.
+	saved bool
+}
+
+func (r *hostKeyRequest) name() string {
+	if r.problem.Port != 22 {
+		return "[" + r.problem.Host + "]:" + strconv.Itoa(int(r.problem.Port))
+	}
+	return r.problem.Host
+}
+
+// checkHostKey asks about t's session if it ended on its host key.
+// The session's output is also what the remote side printed, so the
+// problem is only trusted when it names the host or a jump host the
+// session itself connected to, as OpenSSH resolves them.
+func (a *nativeApp) checkHostKey(t *tab) {
+	if len(t.s.sshProbe) == 0 {
+		return
+	}
+	t.s.mu.Lock()
+	problem, found := detectHostKeyProblem(t.s.output)
+	t.s.mu.Unlock()
+	if !found {
+		return
+	}
+	resolve := a.resolveSSHTargets
+	if resolve == nil {
+		resolve = resolveSSHTargets
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(a.w.ctx, 5*time.Second)
+		defer cancel()
+		if !problemMatchesTargets(problem, resolve(ctx, t.s.sshProbe)) {
+			return
+		}
+		a.post(func() {
+			if a.tab(t.id) == t {
+				a.hostKey.Set(&hostKeyRequest{tab: t, problem: problem, saved: a.w.savedHostKeys(problem.Host, problem.Port)})
+			}
+		})
+	}()
+}
+
+func (a *nativeApp) hostKeyDialog() {
+	ui.DialogFor(a.hostKey, func(r *hostKeyRequest, panel ui.Element) {
+		title := "Unknown host key for " + r.name()
+		message := "KryoTerm has no saved key for this host, so the connection was refused. " +
+			"Compare these fingerprints with the ones the server's administrator gives you before trusting them."
+		if r.problem.Changed {
+			title = "The host key for " + r.name() + " has changed"
+			message = "The server sent a different key from the one saved. Someone may be intercepting the connection, " +
+				"or the server may have been reinstalled. Replace the saved key only if the server's administrator confirms the new fingerprint."
+		}
+		panel.Label(title).Style(s.Width(520), s.Gap(12))
+		ui.Text(title).Style(titleStyle)
+		ui.Text(message)
+		if r.problem.Fingerprint != "" {
+			ui.Text("The server sent " + r.problem.Fingerprint).Style(smallMuted)
+		}
+		keys := ui.NewSignalFunc([]scannedHostKey(nil), nil)
+		status := ui.NewSignal("Scanning the host's keys…")
+		busy := ui.NewSignal(true)
+		ctx, cancel := context.WithCancel(a.w.ctx)
+		ui.OnCleanup(cancel)
+		c := ui.Current()
+		go func() {
+			scanned, err := a.scanKeys(ctx, r.problem)
+			c.Post(func() {
+				if ctx.Err() != nil {
+					return
+				}
+				busy.Set(false)
+				if err != nil {
+					status.Set(err.Error())
+					return
+				}
+				status.Set("")
+				keys.Set(scanned)
+			})
+		}()
+		ui.Show(func() bool { return status.Get() != "" }, func() {
+			ui.Text(status).Role(ui.RoleStatus).Style(mutedText)
+		})
+		ui.Column().Style(s.Gap(4)).Children(func() {
+			ui.Dynamic(func() {
+				for _, key := range keys.Get() {
+					ui.Text(strings.Fields(key.Key)[0]+"  "+key.Fingerprint).Style(s.Font(terminalFonts), smallMuted)
+				}
+			})
+		})
+		trust := func(replace bool) {
+			scanned := keys.Peek()
+			busy.Set(true)
+			status.Set("Saving…")
+			go func() {
+				data, err := a.w.trustHostKeys(r.problem.Host, r.problem.Port, scanned, replace)
+				a.post(func() {
+					busy.Set(false)
+					if err != nil {
+						status.Set(err.Error())
+						return
+					}
+					a.data.Set(data)
+					if a.hostKey.Peek() == r {
+						a.hostKey.Set(nil)
+					}
+					if a.tab(r.tab.id) == r.tab {
+						a.reconnect(r.tab, func() {})
+					}
+				})
+			}()
+		}
+		unavailable := func() bool { return busy.Get() || len(keys.Get()) == 0 }
+		ui.Row().Style(buttonRow).Children(func() {
+			ui.Button("Don't connect").OnClick(func() { a.hostKey.Set(nil) })
+			if r.saved || r.problem.Changed {
+				replace := ui.PrimaryButton("Replace and connect").Disabled(unavailable)
+				if r.problem.Changed {
+					replace.Style(s.Background(s.Palette.Danger))
+				}
+				replace.OnClick(func() { trust(true) })
+			}
+			if r.problem.Changed {
+				ui.Button("Save and connect").Disabled(unavailable).OnClick(func() { trust(false) })
+			} else {
+				ui.PrimaryButton("Save and connect").Disabled(unavailable).OnClick(func() { trust(false) })
+			}
+		})
+	})
+}

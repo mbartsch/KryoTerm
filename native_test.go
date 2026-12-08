@@ -1,0 +1,322 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/ui"
+)
+
+func TestNativeViewSmoke(t *testing.T) {
+	store, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w := &workspace{ctx: ctx, sessions: make(map[string]*session), store: store}
+	loadErr := terminal.Load()
+	if loadErr != nil {
+		t.Logf("terminal library unavailable, the panes show no terminal: %v", loadErr)
+	}
+	a := newNativeApp(w, loadErr)
+	tt := ui.NewTester(a.view, 1100, 700)
+	t.Cleanup(tt.Close)
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("click %q: %v (texts %q)", label, err, tt.Texts())
+		}
+	}
+	for _, text := range []string{"Menu", "Library", "SFTP", "New connection", "Open a session"} {
+		if !tt.HasText(text) {
+			t.Fatalf("main view lacks %q: %q", text, tt.Texts())
+		}
+	}
+
+	// The connect dialog.
+	click("New connection")
+	for _, text := range []string{"Protocol", "Host or SSH config alias", "Uses your OpenSSH keys, agent and known hosts."} {
+		if !tt.HasText(text) {
+			t.Fatalf("connect dialog lacks %q: %q", text, tt.Texts())
+		}
+	}
+	click("Connect")
+	if !tt.HasText("Enter an SSH host or config alias") {
+		t.Fatalf("empty host not reported: %q", tt.Texts())
+	}
+	click("Cancel")
+	if a.connect.open.Peek() {
+		t.Fatal("connect dialog stayed open")
+	}
+
+	// The SFTP chip opens the SFTP host picker; the + button opens SSH.
+	click("SFTP")
+	if !a.sftp.open.Peek() || a.connect.open.Peek() {
+		t.Fatalf("SFTP chip: picker open %v, connect open %v", a.sftp.open.Peek(), a.connect.open.Peek())
+	}
+	click("Close SFTP")
+	click("New connection")
+	if a.connect.protocol.Peek() != "SSH" {
+		t.Fatalf("new connection protocol %q", a.connect.protocol.Peek())
+	}
+	click("Cancel")
+
+	// The library, its editor, and a saved host.
+	click("Library")
+	if !tt.HasText("No records") || !tt.HasText("View") {
+		t.Fatalf("library: %q", tt.Texts())
+	}
+	click("Add")
+	if !tt.HasText("Jump host") || !tt.HasText("Skip close confirmation") {
+		t.Fatalf("host editor: %q", tt.Texts())
+	}
+	click("Address")
+	tt.Type("box.test")
+	click("Save")
+	waitFor(t, tt, "the host saved", func() bool { return len(store.Snapshot().Hosts) == 1 && a.editing.Peek() == nil })
+	if hosts := store.Snapshot().Hosts; len(hosts) != 1 || hosts[0].Address != "box.test" || hosts[0].Port != 22 || hosts[0].Protocol != ProtocolSSH {
+		t.Fatalf("saved hosts %+v (texts %q)", hosts, tt.Texts())
+	}
+	// The Library shows hosts as cards, their actions in the card's menu.
+	tt.SetSystemMenus(true)
+	click("Options for box.test")
+	if menu := strings.Join(tt.Menu(), ","); !strings.HasPrefix(menu, "Connect,SFTP,Verify keys,Password,Edit,Delete,-,Icon") {
+		t.Fatalf("host card menu: %s", menu)
+	}
+	if err := tt.ChooseMenuItem("Delete"); err != nil {
+		t.Fatal(err)
+	}
+	tt.SetSystemMenus(false)
+	click("Delete")
+	if hosts := store.Snapshot().Hosts; len(hosts) != 0 {
+		t.Fatalf("host not deleted: %+v", hosts)
+	}
+	click("Close library")
+
+	// A local shell's tab, whose close button asks while it runs.
+	info, err := w.createSession(sessionOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.update(func() {
+		a.register(info)
+		a.show(info.ID)
+	})
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("Running") || !tt.HasText("Close Local shell") {
+		t.Fatalf("session pane: %q", tt.Texts())
+	}
+	if loadErr == nil && info.Interactive {
+		tab := a.tab(info.ID)
+		deadline := time.Now().Add(20 * time.Second)
+		typed := false
+		for strings.Count(tab.term.Text(), "native-hello") < 2 {
+			if !typed && strings.TrimSpace(tab.term.Text()) != "" {
+				tt.Type("echo native-hello")
+				tt.Key(0, ui.KeyEnter)
+				typed = true
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("terminal shows %q", tab.term.Text())
+			}
+			time.Sleep(20 * time.Millisecond)
+			tt.Frame()
+		}
+	}
+	if tab := a.tab(info.ID); tab.term != nil {
+		t.Logf("interactive %v; terminal shows %q", info.Interactive, strings.TrimSpace(tab.term.Text()))
+		// A setting only a new terminal takes remakes it, showing the same.
+		before := tab.term
+		settings := store.Snapshot().Settings
+		settings.Cursor, settings.FontSize = "Bar", 18
+		raw, _ := json.Marshal(settings)
+		data, err := w.saveCollection("settings", raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.update(func() { a.data.Set(data) })
+		waitFor(t, tt, "the terminal made again", func() bool { return tab.term != before })
+		if tab.term == before || tab.prefs.Cursor != "Bar" || !strings.Contains(tab.term.Text(), "native-hello") {
+			t.Fatalf("settings not applied: remade %v, prefs %+v, text %q", tab.term != before, tab.prefs, tab.term.Text())
+		}
+	}
+	// The tab's menu undocks the session, leaving a Dock button in its pane,
+	// and holds the layout choices.
+	tt.SetSystemMenus(true)
+	if err := tt.RightClick("Local shell"); err != nil {
+		t.Fatal(err)
+	}
+	if menu := strings.Join(tt.Menu(), ","); menu != "Undock,-,Layout,-,Close" {
+		t.Fatalf("tab menu: %s", menu)
+	}
+	if err := tt.ChooseMenuItem("Layout", "Show one pane"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.RightClick("Local shell"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Undock"); err != nil {
+		t.Fatal(err)
+	}
+	tt.SetSystemMenus(false)
+	tt.Frame()
+	if !a.tab(info.ID).undocked.Peek() || !tt.HasText("Dock Local shell") || tt.HasText("Session output") {
+		t.Fatalf("undocked pane: %q", tt.Texts())
+	}
+	click("Dock Local shell")
+	tt.Frame()
+	if a.tab(info.ID).undocked.Peek() || tt.HasText("Dock Local shell") {
+		t.Fatalf("docked pane: %q", tt.Texts())
+	}
+	click("Close Local shell")
+	if a.closing.Peek() == nil || !tt.HasText("Don't ask again") {
+		t.Fatalf("close asked nothing: %q", tt.Texts())
+	}
+	click("Cancel")
+	if w.lookup(info.ID) == nil || len(a.tabs.Peek()) != 1 {
+		t.Fatal("cancel closed the session")
+	}
+	click("Close Local shell")
+	click("Don't ask again")
+	click("Confirm close")
+	if w.lookup(info.ID) != nil || len(a.tabs.Peek()) != 0 {
+		t.Fatal("confirmed close left the session")
+	}
+	if !store.Snapshot().Settings.SkipCloseConfirm {
+		t.Fatal("don't ask again was not saved in the settings")
+	}
+	if !tt.HasText("Open a session") {
+		t.Fatalf("empty workspace: %q", tt.Texts())
+	}
+	// A Reconnect that fails can be tried again.
+	broken := &session{info: sessionInfo{ID: "broken-session", Title: "Broken"}, closed: true, cancel: func() {},
+		reconnect: sessionOptions{Destination: "-oProxyCommand=x"}, done: make(chan struct{})}
+	close(broken.done)
+	w.mu.Lock()
+	w.sessions[broken.info.ID] = broken
+	w.mu.Unlock()
+	a.update(func() {
+		a.register(broken.info)
+		a.show(broken.info.ID)
+	})
+	waitFor(t, tt, "the exited pane", func() bool { return tt.HasText("Session ended") })
+	click("Reconnect")
+	waitFor(t, tt, "the reconnect error", func() bool { return a.notice.Peek() != "" })
+	if info, ok := tt.AccessByRole(ui.RoleButton, "Reconnect"); !ok || info.Disabled {
+		t.Fatalf("Reconnect after a failure: %+v, %v", info, ok)
+	}
+	// A connection refused for an unknown host key asks to save it. The
+	// scan is a stub, and the reconnect fails validation, so nothing
+	// connects anywhere.
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
+	a.scanKeys = func(_ context.Context, problem hostKeyProblem) ([]scannedHostKey, error) {
+		return []scannedHostKey{{KnownHost{Host: problem.Host, Port: problem.Port, Key: key}, "SHA256:stub-fingerprint"}}, nil
+	}
+	resolved := make(chan []string, 8)
+	a.resolveSSHTargets = func(_ context.Context, probe []string) []hostPort {
+		resolved <- probe
+		return []hostPort{{"192.0.2.7", 22}}
+	}
+	refusedOutput := "No ED25519 host key is known for 192.0.2.7 and you have requested strict checking.\r\nHost key verification failed.\r\n"
+	endSession := func(id string, probe []string, output string) *session {
+		s := &session{info: sessionInfo{ID: id, Title: "Refused", Interactive: true}, cancel: func() {},
+			reconnect: sessionOptions{Destination: "-oProxyCommand=x"}, done: make(chan struct{}),
+			sshProbe: probe, output: []byte(output)}
+		w.mu.Lock()
+		w.sessions[id] = s
+		w.mu.Unlock()
+		a.update(func() {
+			a.register(s.info)
+			a.show(id)
+		})
+		tt.Frame()
+		s.mu.Lock()
+		s.closed = true
+		s.mu.Unlock()
+		close(s.done)
+		return s
+	}
+	probe := []string{"-G", "--", "example-alias"}
+	refused := func(id string) *session { return endSession(id, probe, refusedOutput) }
+	// Output a remote side printed cannot ask to trust another host, and
+	// only SSH sessions ask at all.
+	endSession("spoofed", probe, "No ED25519 host key is known for 203.0.113.9 and you have requested strict checking.\r\nHost key verification failed.\r\n")
+	waitFor(t, tt, "the spoofed session checked", func() bool { return len(resolved) == 1 })
+	<-resolved
+	endSession("telnet", nil, refusedOutput)
+	for range 10 {
+		tt.Frame()
+	}
+	if a.hostKey.Peek() != nil || len(resolved) != 0 {
+		t.Fatal("a host key question for output the session's own ssh did not print")
+	}
+	refused("refused-1")
+	waitFor(t, tt, "the host key question", func() bool { return tt.HasText("SHA256:stub-fingerprint") })
+	if !tt.HasText("Unknown host key for 192.0.2.7") || tt.HasText("Replace and connect") {
+		t.Fatalf("host key question: %q", tt.Texts())
+	}
+	click("Don't connect")
+	if a.hostKey.Peek() != nil || len(store.Snapshot().KnownHosts) != 0 {
+		t.Fatal("declining saved a key")
+	}
+	refused("refused-2")
+	waitFor(t, tt, "the host key question again", func() bool { return tt.HasText("SHA256:stub-fingerprint") })
+	click("Save and connect")
+	waitFor(t, tt, "the key saved", func() bool { return len(store.Snapshot().KnownHosts) == 1 && a.hostKey.Peek() == nil })
+	if got := store.Snapshot().KnownHosts[0]; got != (KnownHost{Host: "192.0.2.7", Port: 22, Key: key}) {
+		t.Fatalf("saved %+v", got)
+	}
+	// With a key saved, the question offers to replace it.
+	refused("refused-3")
+	waitFor(t, tt, "the replace offer", func() bool { return tt.HasText("Replace and connect") })
+	click("Don't connect")
+
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("untracked reads: %v", u)
+	}
+}
+
+// waitFor runs frames until done reports true, as posted work finishes.
+func waitFor(t *testing.T, tt *ui.Tester, what string, done func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !done() {
+		if time.Now().After(deadline) {
+			t.Fatalf("waiting for %s: %q", what, tt.Texts())
+		}
+		time.Sleep(5 * time.Millisecond)
+		tt.Frame()
+	}
+}
+
+// With copy on select, a secondary click only pastes: the selection is
+// already copied. Without it, the click copies a selection or pastes.
+func TestTerminalRightClick(t *testing.T) {
+	cases := []struct {
+		paste, copyOnSelect bool
+		want                terminal.RightClickAction
+	}{
+		{true, true, terminal.RightClickPaste},
+		{true, false, terminal.RightClickCopyOrPaste},
+		{false, true, terminal.RightClickContextMenu},
+	}
+	for _, c := range cases {
+		prefs := terminalPrefs{RightClickPaste: c.paste, CopyOnSelect: c.copyOnSelect}
+		if got := prefs.options(nil).RightClick; got != c.want {
+			t.Errorf("paste %v, copy on select %v: right click %v, want %v", c.paste, c.copyOnSelect, got, c.want)
+		}
+	}
+	// Turning copy on select on or off changes the click, which only a new terminal takes.
+	if (terminalPrefs{RightClickPaste: true}).madeWith(terminalPrefs{RightClickPaste: true, CopyOnSelect: true}) {
+		t.Error("copy on select change kept the terminal")
+	}
+	if !DefaultSettings().CopyOnSelect || !DefaultSettings().RightClickPaste {
+		t.Error("new libraries should copy on select and paste on right click")
+	}
+}

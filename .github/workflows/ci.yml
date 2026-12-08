@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      # go.mod replaces MyGo with ../mygo-local: beta.7 plus the fix in patches/.
+      - name: Set up patched MyGo
+        run: |
+          git clone --quiet --depth 1 --branch v1.0.0-beta.7 https://github.com/egoist/mygo.git ../mygo-local
+          git -C ../mygo-local apply "$PWD/patches/mygo-beta7-terminal-view-remount.patch"
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      # Windows checks out with CRLF, which gofmt reports, so check on Linux only.
+      - name: Check formatting
+        if: runner.os == 'Linux'
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build ./...

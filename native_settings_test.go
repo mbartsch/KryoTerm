@@ -1,0 +1,203 @@
+package main
+
+import (
+	"context"
+	"testing"
+
+	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/ui"
+)
+
+func TestSettingsWindow(t *testing.T) {
+	store, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w := &workspace{ctx: ctx, sessions: make(map[string]*session), store: store}
+	a := newNativeApp(w, nil)
+	// The main window, whose terminals take the settings, and the Settings
+	// window beside it.
+	main := ui.NewTester(a.view, 1100, 760)
+	t.Cleanup(main.Close)
+	tt := ui.NewTester(a.settingsView, 900, 680)
+	t.Cleanup(tt.Close)
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("click %q: %v (texts %q)", label, err, tt.Texts())
+		}
+	}
+	saved := func() Settings { t.Helper(); return store.Snapshot().Settings }
+
+	a.openSettings()
+	tt.Frame()
+	for _, text := range []string{"Appearance", "Terminal", "Connections", "Serial", "Interface", "Terminal theme", "Font family", "Preview", "Dracula"} {
+		if !tt.HasText(text) {
+			t.Fatalf("settings lack %q: %q", text, tt.Texts())
+		}
+	}
+
+	// A theme card is saved at once, and the open terminals take it.
+	click("Dracula")
+	tt.Frame()
+	main.Frame()
+	if got := saved().ColorScheme; got != "Dracula" {
+		t.Fatalf("color scheme saved as %q", got)
+	}
+	if a.prefs.Palette != "Dracula" || !tt.Checked("Dracula") {
+		t.Fatalf("terminals show %q; card checked %v", a.prefs.Palette, tt.Checked("Dracula"))
+	}
+
+	// The interface theme: light, then following the system.
+	click("Light")
+	tt.Frame()
+	if s := saved(); !s.LightUI || s.UIFollowSystem {
+		t.Fatalf("light: %+v", s)
+	}
+	click("Match system")
+	tt.Frame()
+	if s := saved(); s.LightUI || !s.UIFollowSystem {
+		t.Fatalf("match system: %+v", s)
+	}
+
+	// Below the fold: scroll to it. A click on its name flips it, as on a label.
+	pane, _ := tt.Find("Terminal theme")
+	tt.Scroll(ui.Point{X: pane.X + 20, Y: pane.Y + 20}, 0, 400)
+	tt.Frame()
+	click("Ligatures")
+
+	// Font size and line height step one at a time, within their bounds.
+	click("Increase font size")
+	tt.Frame()
+	if s := saved(); s.FontSize != 15 || !tt.HasText("15 pt") {
+		t.Fatalf("font size %v", s.FontSize)
+	}
+	click("Decrease font size")
+	tt.Frame()
+	if s := saved(); s.FontSize != 14 {
+		t.Fatalf("font size %v", s.FontSize)
+	}
+	click("Decrease line height") // at 1.0 already: disabled
+	for range 3 {
+		click("Increase line height")
+		tt.Frame()
+	}
+	if s := saved(); s.LineHeight != 1.3 || !tt.HasText("1.3×") {
+		t.Fatalf("line height %v", s.LineHeight)
+	}
+	tt.Frame()
+	if saved().Ligatures {
+		t.Fatal("ligatures still on")
+	}
+	if f := a.prefs.font(); len(f.Features) == 0 {
+		t.Fatalf("terminal font keeps ligatures: %+v", f)
+	}
+
+	// Another section.
+	click("Terminal")
+	tt.Frame()
+	click("Bar")
+	tt.Frame()
+	if got := saved().Cursor; got != "Bar" {
+		t.Fatalf("cursor saved as %q", got)
+	}
+	click("Blinking cursor")
+	tt.Frame()
+	if saved().CursorBlink {
+		t.Fatal("cursor still blinks")
+	}
+
+	// Open links: a Ctrl+click opens a web link only while it is on.
+	opens := func() bool { return !a.terminalOptions(a.prefs, nil).OpenLink("https://example.com") }
+	if !opens() {
+		t.Fatal("links do not open by default")
+	}
+	click("Terminal")
+	tt.Frame()
+	click("Open links")
+	tt.Frame()
+	main.Frame()
+	if saved().OpenLinks || opens() {
+		t.Fatalf("links still open: saved %v", saved().OpenLinks)
+	}
+
+	click("Serial")
+	tt.Frame()
+	click("Even")
+	tt.Frame()
+	if got := saved().Serial.Parity; got != "Even" {
+		t.Fatalf("parity saved as %q", got)
+	}
+
+	click("Close settings")
+	tt.Frame()
+	if a.settings.open.Peek() {
+		t.Fatal("settings stayed open")
+	}
+}
+
+func TestOldSettingsGetNewDefaults(t *testing.T) {
+	var settings Settings
+	if err := settings.UnmarshalJSON([]byte(`{"light_ui":true,"font_size":16}`)); err != nil {
+		t.Fatal(err)
+	}
+	if !settings.LightUI || settings.FontSize != 16 || settings.LineHeight != 1 || !settings.Ligatures || !settings.OpenLinks || settings.FontFamily != "" {
+		t.Fatalf("%+v", settings)
+	}
+}
+
+func TestSplitAsksForSession(t *testing.T) {
+	store, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w := &workspace{ctx: ctx, sessions: make(map[string]*session), store: store}
+	a := newNativeApp(w, terminal.Load())
+	tt := ui.NewTester(a.view, 1100, 700)
+	t.Cleanup(tt.Close)
+	var ids []string
+	for range 2 {
+		info, err := w.createSession(sessionOptions{})
+		if err != nil {
+			t.Skipf("no local shell: %v", err)
+		}
+		a.update(func() { a.register(info) })
+		ids = append(ids, info.ID)
+	}
+	t.Cleanup(func() {
+		for _, tb := range a.tabs.Peek() {
+			a.closeTab(tb)
+		}
+	})
+	a.update(func() { a.show(ids[0]) })
+	tt.Frame()
+
+	// Cancel: nothing opens, nothing splits.
+	a.update(func() { a.splitActive("horizontal") })
+	tt.Frame()
+	if !tt.HasText("Split pane") || !tt.HasText("New connection…") {
+		t.Fatal("split dialog not shown")
+	}
+	if err := tt.Click("Cancel"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(a.tabs.Peek()) != 2 || a.split.Peek() != "" || a.splitReq != nil {
+		t.Fatalf("cancel: %d tabs, split %q", len(a.tabs.Peek()), a.split.Peek())
+	}
+
+	// Picking the other open session puts it beside the active one.
+	a.update(func() { a.splitActive("vertical") })
+	tt.Frame()
+	if err := tt.Click("Use Local shell"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(a.tabs.Peek()) != 2 || a.active.Peek() != ids[0] || a.split.Peek() != ids[1] || a.orientation.Peek() != "vertical" {
+		t.Fatalf("split: active %q split %q %q", a.active.Peek(), a.split.Peek(), a.orientation.Peek())
+	}
+}
