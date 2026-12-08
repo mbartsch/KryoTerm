@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
@@ -165,14 +166,22 @@ func TestSplitAsksForSession(t *testing.T) {
 		if err != nil {
 			t.Skipf("no local shell: %v", err)
 		}
+		sess := w.lookup(info.ID)
+		t.Cleanup(func() {
+			if tb := a.tab(info.ID); tb != nil {
+				a.closeTab(tb)
+			} else {
+				sess.cancel()
+			}
+			select {
+			case <-sess.done:
+			case <-time.After(10 * time.Second):
+				t.Error("session shutdown did not finish")
+			}
+		})
 		a.update(func() { a.register(info) })
 		ids = append(ids, info.ID)
 	}
-	t.Cleanup(func() {
-		for _, tb := range a.tabs.Peek() {
-			a.closeTab(tb)
-		}
-	})
 	a.update(func() { a.show(ids[0]) })
 	tt.Frame()
 

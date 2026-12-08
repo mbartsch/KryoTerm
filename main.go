@@ -41,10 +41,9 @@ type session struct {
 	closed    bool
 	local     bool
 	reconnect sessionOptions
-	// subscribers receive output as it arrives (sessionConn), and done is
-	// closed once the program ended.
+	// subscribers receive output as it arrives (sessionConn).
 	subscribers map[*sessionConn]struct{}
-	done        chan struct{}
+	done        chan struct{} // closed after session shutdown and its final log write
 	// sshProbe holds `ssh -G` arguments that resolve the host and jump hosts
 	// an interactive SSH session connects to; nil for other sessions. It is
 	// set before the session is published and never changes.
@@ -281,6 +280,7 @@ func (w *workspace) create(options, request sessionOptions) (sessionInfo, error)
 	w.mu.Unlock()
 	started := time.Now().Format(time.RFC3339)
 	go func() {
+		defer close(s.done)
 		err := wait()
 		result := "Closed"
 		if err != nil && ctx.Err() == nil {
@@ -293,7 +293,6 @@ func (w *workspace) create(options, request sessionOptions) (sessionInfo, error)
 			conn.finish()
 		}
 		s.subscribers = nil
-		close(s.done)
 		s.mu.Unlock()
 		cancel()
 		if w.store != nil {
