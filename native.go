@@ -246,6 +246,20 @@ func (a *nativeApp) newLocalShell() {
 	})
 }
 
+func (a *nativeApp) duplicateSession(t *tab, newWindow bool) {
+	a.start(t.s.reconnect, func(info sessionInfo, err error) {
+		if err != nil {
+			a.report(err)
+			return
+		}
+		if newWindow {
+			a.undock(a.tab(info.ID))
+			return
+		}
+		a.show(info.ID)
+	})
+}
+
 // register adds a tab for a session that the workspace created.
 func (a *nativeApp) register(info sessionInfo) *tab {
 	if t := a.tab(info.ID); t != nil {
@@ -592,8 +606,7 @@ func statusDot(closed *ui.Signal[bool]) {
 	}).Style(statusDotStyle, s.When(closed, s.Background(s.Palette.TextMuted)))
 }
 
-// tabMenu is a tab's secondary-click menu: undock or dock it, its layout,
-// and close.
+// tabMenu is a session tab's secondary-click menu.
 func (a *nativeApp) tabMenu(t *tab) func(m *ui.Menu) {
 	ctx := ui.Current()
 	return func(m *ui.Menu) {
@@ -603,6 +616,9 @@ func (a *nativeApp) tabMenu(t *tab) func(m *ui.Menu) {
 			m.Item("Find in terminal").OnClick(func() { a.findInTerminal(t) })
 			m.Separator()
 		}
+		m.Item("Duplicate session").OnClick(func() { a.duplicateSession(t, false) })
+		m.Item("Duplicate in new window").OnClick(func() { a.duplicateSession(t, true) })
+		m.Separator()
 		if t.undocked.Peek() {
 			m.Item("Dock").OnClick(func() { a.dock(t) })
 		} else {

@@ -152,12 +152,41 @@ func TestNativeViewSmoke(t *testing.T) {
 	if err := tt.RightClick("Local shell"); err != nil {
 		t.Fatal(err)
 	}
-	wantMenu := "Undock,-,Layout,-,Close"
+	wantMenu := "Duplicate session,Duplicate in new window,-,Undock,-,Layout,-,Close"
 	if tab := a.tab(info.ID); tab.term != nil {
 		wantMenu = "Copy,Paste,Select All,-,Find in terminal,-," + wantMenu
 	}
 	if menu := strings.Join(tt.Menu(), ","); menu != wantMenu {
 		t.Fatalf("tab menu: %s", menu)
+	}
+	for _, action := range []struct {
+		label     string
+		newWindow bool
+	}{
+		{label: "Duplicate session"},
+		{label: "Duplicate in new window", newWindow: true},
+	} {
+		if err := tt.ChooseMenuItem(action.label); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, tt, action.label, func() bool { return len(a.tabs.Peek()) == 2 })
+		original, duplicate := a.tabs.Peek()[0], a.tabs.Peek()[1]
+		if original.id != info.ID || original.closed.Peek() || original.undocked.Peek() ||
+			duplicate.id == info.ID || duplicate.undocked.Peek() != action.newWindow {
+			t.Fatalf("%s did not open an independent session in the expected place", action.label)
+		}
+		wantActive := duplicate.id
+		if action.newWindow {
+			wantActive = original.id
+		}
+		if a.active.Peek() != wantActive {
+			t.Fatalf("%s selected %q, want %q", action.label, a.active.Peek(), wantActive)
+		}
+		a.update(func() { a.closeTab(duplicate) })
+		tt.Frame()
+		if err := tt.RightClick("Local shell"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if term := a.tab(info.ID).term; term != nil {
 		term.Feed([]byte("\r\nfind-dialog-marker 729\r\n"))
