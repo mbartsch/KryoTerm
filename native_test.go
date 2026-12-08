@@ -152,8 +152,30 @@ func TestNativeViewSmoke(t *testing.T) {
 	if err := tt.RightClick("Local shell"); err != nil {
 		t.Fatal(err)
 	}
-	if menu := strings.Join(tt.Menu(), ","); menu != "Undock,-,Layout,-,Close" {
+	wantMenu := "Undock,-,Layout,-,Close"
+	if tab := a.tab(info.ID); tab.term != nil {
+		wantMenu = "Copy,Paste,Select All,-,Find in terminal,-," + wantMenu
+	}
+	if menu := strings.Join(tt.Menu(), ","); menu != wantMenu {
 		t.Fatalf("tab menu: %s", menu)
+	}
+	if term := a.tab(info.ID).term; term != nil {
+		term.Feed([]byte("\r\nfind-dialog-marker 729\r\n"))
+		if err := tt.ChooseMenuItem("Find in terminal"); err != nil {
+			t.Fatal(err)
+		}
+		click("Regular expression")
+		click("Search terminal buffer")
+		tt.Type("find-dialog-marker [0-9]+")
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if !tt.HasText("1 match.") {
+			t.Fatalf("terminal search results: %q", tt.Texts())
+		}
+		click("Close")
+		if err := tt.RightClick("Local shell"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := tt.ChooseMenuItem("Layout", "Show one pane"); err != nil {
 		t.Fatal(err)

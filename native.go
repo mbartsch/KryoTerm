@@ -27,6 +27,7 @@ type tab struct {
 	closed      *ui.Signal[bool]
 	command     *ui.Signal[string]
 	sending     *ui.Signal[bool]
+	findOpen    *ui.Signal[bool]
 	// undocked is set while the session shows in its own window, window.
 	undocked *ui.Signal[bool]
 	window   *mygo.Window
@@ -255,7 +256,7 @@ func (a *nativeApp) register(info sessionInfo) *tab {
 		return nil
 	}
 	t := &tab{id: info.ID, info: info, s: sess, skipConfirm: info.SkipCloseConfirm,
-		closed: ui.NewSignal(false), command: ui.NewSignal(""), sending: ui.NewSignal(false), undocked: ui.NewSignal(false)}
+		closed: ui.NewSignal(false), command: ui.NewSignal(""), sending: ui.NewSignal(false), findOpen: ui.NewSignal(false), undocked: ui.NewSignal(false)}
 	a.attachTerminal(t, a.prefs)
 	a.detectSystem(sess)
 	a.tabs.Set(append(slices.Clone(a.tabs.Peek()), t))
@@ -594,7 +595,14 @@ func statusDot(closed *ui.Signal[bool]) {
 // tabMenu is a tab's secondary-click menu: undock or dock it, its layout,
 // and close.
 func (a *nativeApp) tabMenu(t *tab) func(m *ui.Menu) {
+	ctx := ui.Current()
 	return func(m *ui.Menu) {
+		if t.term != nil {
+			t.term.EditMenu(m, ctx, t.info.Interactive && !t.closed.Peek())
+			m.Separator()
+			m.Item("Find in terminal").OnClick(func() { a.findInTerminal(t) })
+			m.Separator()
+		}
 		if t.undocked.Peek() {
 			m.Item("Dock").OnClick(func() { a.dock(t) })
 		} else {
@@ -744,6 +752,7 @@ func (a *nativeApp) paneBody(t *tab, focus bool) {
 // sessionBody is a session's terminal and, when it is not interactive, its
 // command line.
 func (a *nativeApp) sessionBody(t *tab, focus bool) {
+	terminalFindDialog(t)
 	{
 		if t.term != nil {
 			view := terminal.View(t.term).Style(terminalArea).Label("Session output")

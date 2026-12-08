@@ -25,11 +25,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # go.mod replaces MyGo with ../mygo-local: beta.7 plus the fix in patches/.
+      # go.mod replaces MyGo with ../mygo-local: beta.7 plus the terminal patches.
       - name: Set up patched MyGo
         run: |
           git clone --quiet --depth 1 --branch v1.0.0-beta.7 https://github.com/egoist/mygo.git ../mygo-local
           git -C ../mygo-local apply "$PWD/patches/mygo-beta7-terminal-view-remount.patch"
+          git -C ../mygo-local apply "$PWD/patches/mygo-beta7-terminal-edit.patch"
 
       - uses: actions/setup-go@v7
         with:
