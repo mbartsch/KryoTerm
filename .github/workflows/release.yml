@@ -11,14 +11,73 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  build:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            binary: kryoterm-linux-amd64
+          - runner: windows-latest
+            binary: kryoterm-windows-amd64.exe
+          - runner: macos-latest
+            binary: kryoterm-macos-arm64
+          - runner: macos-15-intel
+            binary: kryoterm-macos-amd64
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Use the same patched MyGo dependency as CI.
+      - name: Set up patched MyGo
+        run: |
+          git clone --quiet --depth 1 --branch v1.0.0-beta.7 https://github.com/egoist/mygo.git ../mygo-local
+          git -C ../mygo-local apply "$PWD/patches/mygo-beta7-terminal-view-remount.patch"
+          git -C ../mygo-local apply "$PWD/patches/mygo-beta7-terminal-edit.patch"
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Build release binary
+        env:
+          BINARY: ${{ matrix.binary }}
+        run: |
+          mkdir -p dist
+          case "$RUNNER_OS" in
+            Windows) go build -ldflags=-H=windowsgui -o "dist/$BINARY" . ;;
+            macOS) CGO_ENABLED=1 go build -o "dist/$BINARY" . ;;
+            *) go build -o "dist/$BINARY" . ;;
+          esac
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.binary }}
+          path: dist/${{ matrix.binary }}
+          if-no-files-found: error
+
   release:
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    needs: build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
 
       - name: Publish next patch release
         shell: bash
@@ -35,4 +94,4 @@ jobs:
             next_tag="${latest_version%.*}.$((patch + 1))"
           fi
 
-          gh release create "$next_tag" --target "$GITHUB_SHA" --generate-notes
+          gh release create "$next_tag" dist/* --target "$GITHUB_SHA" --generate-notes
