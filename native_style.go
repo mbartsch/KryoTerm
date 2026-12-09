@@ -235,17 +235,21 @@ func chromeTheme(light bool) *ui.Theme {
 	return &t
 }
 
+const headerLabelBottomPadding = 7
+
 var (
 	fillStyle = s.Of(s.Width(s.Fill), s.Height(s.Fill))
-	chipStyle = s.Of(s.Padding(5, 12), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(0),
+	chipStyle = s.Of(s.AlignSelf(s.End), s.Padding(5, 12, headerLabelBottomPadding, 12),
+		s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(0),
 		s.TextColor(s.Palette.TextMuted), s.NoShrink(true), s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)))
-	iconButton = s.Of(s.Width(30), s.Height(30), s.Radius(8), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+	iconButton = s.Of(s.AlignSelf(s.End), s.Width(30), s.Height(30), s.Radius(8),
+		s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 		s.TextColor(s.Palette.TextMuted), s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)))
 	iconGlyph     = s.Of(s.FontSize(22), s.LineHeight(1))
 	headerDivider = s.Of(s.Width(1), s.Height(20), s.Margin(0, 4), s.Background(s.Palette.Border), s.NoShrink(true))
 	// Tabs as Tabby's: flat, the open ones lit with an accent line on top.
 	tabStripStyle = s.Of(s.Direction(s.Horizontal), s.Align(s.End), s.Gap(2), s.MinWidth(0), s.Height(s.Fill), s.Overflow(s.ScrollX))
-	tabStyle      = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Padding(7, 8, 7, 12),
+	tabStyle      = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Padding(7, 8, headerLabelBottomPadding, 12),
 		s.Radius(8, 8, 0, 0), s.BorderWidth(2, 0, 0, 0), s.BorderColor(s.Color{}), s.TextColor(s.Palette.TextMuted),
 		s.Cursor(s.CursorPointer), s.Width(180), s.MinWidth(110), s.Shrink(1), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	tabActive      = s.Of(s.Background(s.Palette.Surface), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.Text))

@@ -182,6 +182,16 @@ func TestNativeViewSmoke(t *testing.T) {
 		if a.active.Peek() != wantActive {
 			t.Fatalf("%s selected %q, want %q", action.label, a.active.Peek(), wantActive)
 		}
+		if action.newWindow {
+			if visible := a.visibleTabs(); len(visible) != 1 || visible[0] != original {
+				t.Fatal("duplicate appeared in the main window before docking")
+			}
+			a.update(func() { a.dock(duplicate) })
+			waitFor(t, tt, "duplicate to dock", func() bool { return !duplicate.undocked.Peek() })
+			if visible := a.visibleTabs(); len(visible) != 2 || visible[1] != duplicate {
+				t.Fatal("docking did not restore the duplicate's tab")
+			}
+		}
 		a.update(func() { a.closeTab(duplicate) })
 		tt.Frame()
 		if err := tt.RightClick("Local shell"); err != nil {
@@ -257,10 +267,21 @@ func TestNativeViewSmoke(t *testing.T) {
 		a.show(broken.info.ID)
 	})
 	waitFor(t, tt, "the exited pane", func() bool { return tt.HasText("Session ended") })
+	if !tt.HasText("Closing in") {
+		t.Fatal("ended session has no auto-close countdown")
+	}
+	click("Keep Open")
+	if tt.HasText("Closing in") || a.tab(broken.info.ID) == nil {
+		t.Fatal("cancel did not keep the ended session open")
+	}
 	click("Reconnect")
 	waitFor(t, tt, "the reconnect error", func() bool { return a.notice.Peek() != "" })
 	if info, ok := tt.AccessByRole(ui.RoleButton, "Reconnect"); !ok || info.Disabled {
 		t.Fatalf("Reconnect after a failure: %+v, %v", info, ok)
+	}
+	click("Close now")
+	if a.tab(broken.info.ID) != nil {
+		t.Fatal("Close now left the ended session open")
 	}
 	// A connection refused for an unknown host key asks to save it. The
 	// scan is a stub, and the reconnect fails validation, so nothing

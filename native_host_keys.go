@@ -53,6 +53,7 @@ func (a *nativeApp) checkHostKey(t *tab) {
 		}
 		a.post(func() {
 			if a.tab(t.id) == t {
+				a.cancelAutoClose(t)
 				a.hostKey.Set(&hostKeyRequest{tab: t, problem: problem, saved: a.w.savedHostKeys(problem.Host, problem.Port)})
 			}
 		})

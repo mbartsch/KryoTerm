@@ -17,21 +17,24 @@ import (
 // tab is a session shown in the native window, with the terminal that
 // shows its output. Its fields belong to the main thread.
 type tab struct {
-	id          string
-	info        sessionInfo
-	s           *session
-	term        *terminal.Terminal
-	conn        *sessionConn
-	prefs       terminalPrefs
-	skipConfirm bool
-	closed      *ui.Signal[bool]
-	command     *ui.Signal[string]
-	sending     *ui.Signal[bool]
-	findOpen    *ui.Signal[bool]
-	// undocked is set while the session shows in its own window, window.
-	undocked *ui.Signal[bool]
-	window   *mygo.Window
-	frame    *windowFrame
+	id               string
+	info             sessionInfo
+	s                *session
+	term             *terminal.Terminal
+	conn             *sessionConn
+	prefs            terminalPrefs
+	skipConfirm      bool
+	closed           *ui.Signal[bool]
+	command          *ui.Signal[string]
+	sending          *ui.Signal[bool]
+	findOpen         *ui.Signal[bool]
+	autoCloseSeconds *ui.Signal[int]
+	autoCloseTimer   *time.Timer
+	// A duplicate opened in its own window gets a tab when it docks.
+	openedInNewWindow bool
+	undocked          *ui.Signal[bool]
+	window            *mygo.Window
+	frame             *windowFrame
 	// remaking is set while a new terminal waits to take over from term.
 	remaking bool
 }
@@ -253,7 +256,9 @@ func (a *nativeApp) duplicateSession(t *tab, newWindow bool) {
 			return
 		}
 		if newWindow {
-			a.undock(a.tab(info.ID))
+			duplicate := a.tab(info.ID)
+			duplicate.openedInNewWindow = true
+			a.undock(duplicate)
 			return
 		}
 		a.show(info.ID)
@@ -271,6 +276,7 @@ func (a *nativeApp) register(info sessionInfo) *tab {
 	}
 	t := &tab{id: info.ID, info: info, s: sess, skipConfirm: info.SkipCloseConfirm,
 		closed: ui.NewSignal(false), command: ui.NewSignal(""), sending: ui.NewSignal(false), findOpen: ui.NewSignal(false), undocked: ui.NewSignal(false)}
+	t.autoCloseSeconds = ui.NewSignal(0)
 	a.attachTerminal(t, a.prefs)
 	a.detectSystem(sess)
 	a.tabs.Set(append(slices.Clone(a.tabs.Peek()), t))
@@ -283,6 +289,7 @@ func (a *nativeApp) register(info sessionInfo) *tab {
 				a.data.Set(a.w.snapshot())
 				if a.tab(t.id) == t {
 					a.checkHostKey(t)
+					a.updateAutoClose(t, time.Now().Add(15*time.Second))
 				}
 			})
 		}()
@@ -384,8 +391,24 @@ func (a *nativeApp) applyTab(t *tab, prefs terminalPrefs) {
 }
 
 func (a *nativeApp) show(id string) {
+	if t := a.tab(id); t != nil && t.undocked.Peek() && t.openedInNewWindow {
+		if t.window != nil {
+			t.window.Focus()
+		}
+		return
+	}
 	a.active.Set(id)
 	a.split.Set("")
+}
+
+func (a *nativeApp) visibleTabs() []*tab {
+	var visible []*tab
+	for _, t := range a.tabs.Get() {
+		if !t.undocked.Get() || !t.openedInNewWindow {
+			visible = append(visible, t)
+		}
+	}
+	return visible
 }
 
 // requestClose closes t, asking first while its session runs.
@@ -398,6 +421,7 @@ func (a *nativeApp) requestClose(t *tab) {
 }
 
 func (a *nativeApp) closeTab(t *tab) {
+	a.cancelAutoClose(t)
 	a.dock(t)
 	_ = a.w.closeSession(t.id)
 	if t.term != nil {
@@ -412,15 +436,41 @@ func (a *nativeApp) closeTab(t *tab) {
 	}
 	if a.active.Peek() == t.id {
 		next := a.split.Peek()
-		if next == "" && len(tabs) > 0 {
-			next = tabs[0].id
+		if visible := a.visibleTabs(); next == "" && len(visible) > 0 {
+			next = visible[0].id
 		}
 		a.active.Set(next)
 		a.split.Set("")
 	}
 }
 
+func (a *nativeApp) updateAutoClose(t *tab, deadline time.Time) {
+	remaining := time.Until(deadline)
+	if remaining <= 0 {
+		a.closeTab(t)
+		return
+	}
+	seconds := int((remaining + time.Second - 1) / time.Second)
+	t.autoCloseSeconds.Set(seconds)
+	t.autoCloseTimer = time.AfterFunc(remaining-time.Duration(seconds-1)*time.Second, func() {
+		a.post(func() {
+			if t.autoCloseTimer != nil {
+				a.updateAutoClose(t, deadline)
+			}
+		})
+	})
+}
+
+func (a *nativeApp) cancelAutoClose(t *tab) {
+	if t.autoCloseTimer != nil {
+		t.autoCloseTimer.Stop()
+		t.autoCloseTimer = nil
+		t.autoCloseSeconds.Set(0)
+	}
+}
+
 func (a *nativeApp) reconnect(t *tab, failed func()) {
+	a.cancelAutoClose(t)
 	go func() {
 		info, err := a.w.reconnectSession(t.id)
 		a.post(func() {
@@ -564,7 +614,7 @@ func (a *nativeApp) header() {
 		ui.Button("SFTP").Style(chipStyle).OnClick(a.openSFTP)
 		ui.Row().Style(headerDivider)
 		ui.Row().Style(tabStripStyle).Label("Sessions").Role(ui.RoleTabList).Children(func() {
-			ui.For(a.tabs, func(t *tab) string { return t.id }, a.tabButton)
+			ui.For(a.visibleTabs, func(t *tab) string { return t.id }, a.tabButton)
 		})
 		ui.ButtonBase().Label("New connection").Tooltip("New connection").Style(iconButton).
 			OnClick(func() { a.openConnectAs("SSH") }).Children(func() { ui.Text("+").Style(iconGlyph) })
@@ -642,8 +692,7 @@ func (a *nativeApp) layoutItems(m *ui.Menu, t *tab) {
 	m.Item("Show one pane").OnClick(func() { a.show(t.id) })
 }
 
-// undock moves a session to a window of its own. Its tab stays, and its
-// pane says where it went. Closing that window docks it again.
+// undock moves a session to a window of its own. Closing that window docks it again.
 //
 // A terminal shows in one view at a time, and a view going away clears the
 // rows it showed: each window lets go of the terminal before the other
@@ -672,7 +721,7 @@ func (a *nativeApp) undock(t *tab) {
 			a.update(func() {
 				if t.window == window {
 					t.window = nil
-					t.undocked.Set(false)
+					a.finishDock(t)
 				}
 			})
 		})
@@ -686,7 +735,16 @@ func (a *nativeApp) dock(t *tab) {
 		window.Destroy()
 		return
 	}
+	a.finishDock(t)
+}
+
+func (a *nativeApp) finishDock(t *tab) {
+	wasHidden := t.undocked.Peek() && t.openedInNewWindow
+	t.openedInNewWindow = false
 	t.undocked.Set(false)
+	if wasHidden && a.active.Peek() == "" && a.tab(t.id) == t {
+		a.show(t.id)
+	}
 }
 
 // undockedView is the window of an undocked session.
@@ -744,12 +802,20 @@ func (a *nativeApp) endedBar(t *tab) {
 	ui.Show(t.closed, func() {
 		busy := ui.NewSignal(false)
 		ui.Row().Style(endedBarStyle).Children(func() {
-			ui.Text("Session ended").Style(mutedText, s.Grow(1), s.MinWidth(0))
+			ui.Text(func() string {
+				if seconds := t.autoCloseSeconds.Get(); seconds > 0 {
+					return fmt.Sprintf("Session ended. Closing in %ds", seconds)
+				}
+				return "Session ended"
+			}).Style(mutedText, s.Grow(1), s.MinWidth(0))
+			ui.Show(func() bool { return t.autoCloseSeconds.Get() > 0 }, func() {
+				ui.Button("Keep Open").OnClick(func() { a.cancelAutoClose(t) })
+			})
 			ui.Button("Reconnect").Disabled(busy).OnClick(func() {
 				busy.Set(true)
 				a.reconnect(t, func() { busy.Set(false) })
 			})
-			ui.Button("Close").Label("Close session").OnClick(func() { a.requestClose(t) })
+			ui.Button("Close now").OnClick(func() { a.closeTab(t) })
 		})
 	})
 }
