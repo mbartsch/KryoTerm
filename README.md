@@ -1,6 +1,6 @@
 # KryoTerm
 
-KryoTerm opens as a native desktop window. The interface is built with [MyGo](https://github.com/egoist/mygo) v1.0.0-beta.7 in native UI mode, with no webview. Terminals use MyGo's terminal plugin, which renders with libghostty-vt.
+KryoTerm opens as a native desktop window. The interface is built with [MyGo](https://github.com/egoist/mygo) v1.0.0-beta.10 in native UI mode, with no webview. Terminals use MyGo's terminal plugin, which renders with libghostty-vt.
 
 ## Build
 
@@ -14,17 +14,16 @@ KryoTerm builds against a patched copy of MyGo, through this line in `go.mod`:
 replace github.com/egoist/mygo => ../mygo-local
 ```
 
-`../mygo-local` is MyGo v1.0.0-beta.7 plus the terminal view fix, `patches/mygo-beta7-terminal-view-remount.patch`, the terminal edit menu API in `patches/mygo-beta7-terminal-edit.patch`, and a data race fix in `patches/mygo-beta7-terminal-race.patch`, on the branch `kryoterm-beta7-fix` of the MyGo clone in `../mygo`. Without the fix, a terminal made again by a layout change (for example, splitting side by side) draws its output late, and typing in it lags. To set up the copy on another machine, from this folder:
+`../mygo-local` is MyGo v1.0.0-beta.10 plus the terminal edit menu API in `patches/mygo-beta10-terminal-edit.patch` and a data race fix in `patches/mygo-beta10-terminal-race.patch`, on the branch `kryoterm-beta10` of the MyGo clone in `../mygo`. To set up the copy on another machine, from this folder:
 
 ```sh
 git clone https://github.com/egoist/mygo.git ../mygo
-git -C ../mygo worktree add -b kryoterm-beta7-fix ../mygo-local v1.0.0-beta.7
-git -C ../mygo-local am "$PWD/patches/mygo-beta7-terminal-view-remount.patch"
-git -C ../mygo-local apply "$PWD/patches/mygo-beta7-terminal-edit.patch"
-git -C ../mygo-local apply "$PWD/patches/mygo-beta7-terminal-race.patch"
+git -C ../mygo worktree add -b kryoterm-beta10 ../mygo-local v1.0.0-beta.10
+git -C ../mygo-local apply "$PWD/patches/mygo-beta10-terminal-edit.patch"
+git -C ../mygo-local apply "$PWD/patches/mygo-beta10-terminal-race.patch"
 ```
 
-The remount fix was merged after v1.0.0-beta.7 ([egoist/mygo#3164](https://github.com/egoist/mygo/pull/3164)). When upgrading MyGo, verify that the release includes that fix and the race fix (upstream commit f6006661, after beta.7), and retain the terminal edit menu patch until its API is available upstream.
+The race fix was merged upstream after v1.0.0-beta.10 (commit f6006661). When upgrading MyGo, drop the race patch if the release includes that commit, and retain the terminal edit menu patch until its API is available upstream.
 
 ```sh
 go build .                                  # development build
