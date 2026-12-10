@@ -147,7 +147,7 @@ func (v *filesView) download(name string) {
 // downloadTo saves a remote file at path, replacing it only once the
 // download completed.
 func downloadTo(ctx context.Context, w *workspace, target fileTarget, remote, path string) error {
-	file, err := os.CreateTemp(filepath.Dir(path), ".kryoterm-download-*")
+	file, err := os.CreateTemp(filepath.Dir(path), ".kyroterm-download-*")
 	if err != nil {
 		return err
 	}

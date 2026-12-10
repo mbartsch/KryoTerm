@@ -7,11 +7,11 @@ import (
 	"unicode/utf8"
 )
 
-// Credentials saved before the app was renamed to KryoTerm use the old service
+// Credentials saved before the app was renamed to KyroTerm use the old service
 // name. getCredential moves each one to the new name the first time it reads it.
 const (
-	credentialService       = "kryoterm"
-	legacyCredentialService = "termdeck"
+	credentialService       = "kyroterm"
+	legacyCredentialService = "kryoterm"
 )
 
 var errCredentialNotFound = errors.New("saved credential not found")
@@ -54,7 +54,7 @@ func moveLegacyCredential(id string) (string, error) {
 		return current, err
 	}
 	if err := writeNativeCredential(credentialService, id, value); err != nil {
-		return "", fmt.Errorf("move saved credential to KryoTerm: %w", err)
+		return "", fmt.Errorf("move saved credential to KyroTerm: %w", err)
 	}
 	// The new entry now shadows the old one, and setCredential clears it later.
 	if err := writeNativeCredential(legacyCredentialService, id, ""); err != nil {

@@ -198,7 +198,7 @@ func (w *workspace) prepareSession(options *sessionOptions) error {
 // cleaned up, as after a crash. A day old, no running session reads one:
 // ssh reads it only when it connects.
 func removeStaleKnownHostsFiles() {
-	paths, _ := filepath.Glob(filepath.Join(os.TempDir(), "kryoterm-known-hosts-*"))
+	paths, _ := filepath.Glob(filepath.Join(os.TempDir(), "kyroterm-known-hosts-*"))
 	for _, path := range paths {
 		if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() && time.Since(info.ModTime()) > 24*time.Hour {
 			_ = os.Remove(path)
@@ -207,7 +207,7 @@ func removeStaleKnownHostsFiles() {
 }
 
 func knownHostsFile(keys []KnownHost) (string, func(), error) {
-	file, err := os.CreateTemp("", "kryoterm-known-hosts-*")
+	file, err := os.CreateTemp("", "kyroterm-known-hosts-*")
 	if err != nil {
 		return "", nil, err
 	}
@@ -261,16 +261,16 @@ func (options sessionOptions) hasPinnedHost() bool {
 }
 
 func runAskpass() bool {
-	host := os.Getenv("KRYOTERM_ASKPASS_HOST")
-	identity := os.Getenv("KRYOTERM_ASKPASS_IDENTITY")
-	key := os.Getenv("KRYOTERM_ASKPASS_KEY")
+	host := os.Getenv("KYROTERM_ASKPASS_HOST")
+	identity := os.Getenv("KYROTERM_ASKPASS_IDENTITY")
+	key := os.Getenv("KYROTERM_ASKPASS_KEY")
 	if host == "" && identity == "" && key == "" {
 		return false
 	}
 	if len(os.Args) != 2 {
 		os.Exit(1)
 	}
-	ids := askpassIDs(os.Args[1], os.Getenv("KRYOTERM_ASKPASS_DESTINATION"), os.Getenv("KRYOTERM_ASKPASS_KEY_PATH"), host, identity, key)
+	ids := askpassIDs(os.Args[1], os.Getenv("KYROTERM_ASKPASS_DESTINATION"), os.Getenv("KYROTERM_ASKPASS_KEY_PATH"), host, identity, key)
 	for _, id := range ids {
 		if id != "" {
 			if secret, err := getCredential(id); err == nil && secret != "" {
@@ -397,7 +397,7 @@ func saveRecord[T any](method, id string, decode func(any) error, records *[]T, 
 }
 
 func openWorkspaceStore() (*Store, error) {
-	if dir := os.Getenv("KRYOTERM_DATA"); dir != "" {
+	if dir := os.Getenv("KYROTERM_DATA"); dir != "" {
 		return OpenStore(dir)
 	}
 	return OpenStore("")

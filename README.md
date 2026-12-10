@@ -1,6 +1,6 @@
-# KryoTerm
+# KyroTerm
 
-KryoTerm opens as a native desktop window. The interface is built with [MyGo](https://github.com/egoist/mygo) v1.0.0-beta.10 in native UI mode, with no webview. Terminals use MyGo's terminal plugin, which renders with libghostty-vt.
+KyroTerm opens as a native desktop window. The interface is built with [MyGo](https://github.com/egoist/mygo) v1.0.0-beta.10 in native UI mode, with no webview. Terminals use MyGo's terminal plugin, which renders with libghostty-vt.
 
 ## Build
 
@@ -8,17 +8,17 @@ Build with Go 1.27.3 or later, the minimum MyGo requires.
 
 ### Patched MyGo (temporary)
 
-KryoTerm builds against a patched copy of MyGo, through this line in `go.mod`:
+KyroTerm builds against a patched copy of MyGo, through this line in `go.mod`:
 
 ```
 replace github.com/egoist/mygo => ../mygo-local
 ```
 
-`../mygo-local` is MyGo v1.0.0-beta.10 plus the terminal edit menu API in `patches/mygo-beta10-terminal-edit.patch` and a data race fix in `patches/mygo-beta10-terminal-race.patch`, on the branch `kryoterm-beta10` of the MyGo clone in `../mygo`. To set up the copy on another machine, from this folder:
+`../mygo-local` is MyGo v1.0.0-beta.10 plus the terminal edit menu API in `patches/mygo-beta10-terminal-edit.patch` and a data race fix in `patches/mygo-beta10-terminal-race.patch`, on the branch `kyroterm-beta10` of the MyGo clone in `../mygo`. To set up the copy on another machine, from this folder:
 
 ```sh
 git clone https://github.com/egoist/mygo.git ../mygo
-git -C ../mygo worktree add -b kryoterm-beta10 ../mygo-local v1.0.0-beta.10
+git -C ../mygo worktree add -b kyroterm-beta10 ../mygo-local v1.0.0-beta.10
 git -C ../mygo-local apply "$PWD/patches/mygo-beta10-terminal-edit.patch"
 git -C ../mygo-local apply "$PWD/patches/mygo-beta10-terminal-race.patch"
 ```
@@ -28,10 +28,10 @@ The race fix was merged upstream after v1.0.0-beta.10 (commit f6006661). When up
 ```sh
 go build .                                  # development build
 go test ./...
-go build -ldflags=-H=windowsgui -o kryoterm.exe .   # Windows release build, no console window
+go build -ldflags=-H=windowsgui -o kyroterm.exe .   # Windows release build, no console window
 ```
 
-On Windows, the release build uses the GUI subsystem, so it starts without a console window. OpenSSH's password prompts still work, because they read the program's redirected standard output. `TestAskpassFromGUIExecutable` checks this; set `KRYOTERM_TEST_CREDENTIALS=1` to run it with a temporary keychain entry.
+On Windows, the release build uses the GUI subsystem, so it starts without a console window. OpenSSH's password prompts still work, because they read the program's redirected standard output. `TestAskpassFromGUIExecutable` checks this; set `KYROTERM_TEST_CREDENTIALS=1` to run it with a temporary keychain entry.
 
 ### libghostty-vt
 
@@ -42,14 +42,14 @@ The terminal needs the libghostty-vt shared library (`ghostty-vt.dll` on Windows
 3. next to the executable
 4. a checked download cache: `%LocalAppData%\mygo\natives\<sha256>` on Windows
 
-A plain `go build` executable downloads the library into that cache on first start. To run offline, ship the library next to `kryoterm.exe`. `mygo build` bundles it for you. The Windows library in this folder is the one MyGo pins (SHA-256 `53e8e2dd…665da41`). If the library cannot load, KryoTerm still opens, and the panes say the terminal is unavailable.
+A plain `go build` executable downloads the library into that cache on first start. To run offline, ship the library next to `kyroterm.exe`. `mygo build` bundles it for you. The Windows library in this folder is the one MyGo pins (SHA-256 `53e8e2dd…665da41`). If the library cannot load, KyroTerm still opens, and the panes say the terminal is unavailable.
 
 ## Run
 
-Run the executable to open the KryoTerm window. Started from a terminal, it returns the prompt at once: the window runs in a process of its own, which closing the terminal does not end. Add `--foreground` to keep the terminal until the app quits, for example to see its log. The window has:
+Run the executable to open the KyroTerm window. Started from a terminal, it returns the prompt at once: the window runs in a process of its own, which closing the terminal does not end. Add `--foreground` to keep the terminal until the app quits, for example to see its log. The window has:
 
 - **Tabs,** in the style of Tabby. Each tab has a status dot (green while the session runs, grey once it has ended) and a close button at its trailing edge. The open tabs have an accent line on top.
-- **Its own title bar.** The tab strip drags the window, and KryoTerm draws the minimize, maximize and close buttons, as Termius does. macOS keeps its traffic lights.
+- **Its own title bar.** The tab strip drags the window, and KyroTerm draws the minimize, maximize and close buttons, as Termius does. macOS keeps its traffic lights.
 - **Panes without a header,** since the tab names the session. The pane you are typing in has an accent border. When a session ends, a strip at the bottom of its pane offers Reconnect and Close. The **◫** button at the end of the title bar splits side by side or top and bottom, or goes back to one pane. Splitting asks what goes in the new pane: another open session, a new local shell, or a new connection. Drag the divider to resize.
 - **Links.** Ctrl+click (Command+click on macOS) an http or https link in a terminal to open it in your browser. Other kinds of link do nothing. Turn this off with **Open links** in Settings → Terminal.
 - **A tab menu.** Right-click a tab to undock its session into a window of its own or dock it back, to reconnect an ended session, to change the layout, or to close it. Closing the undocked window also docks the session.
@@ -72,23 +72,23 @@ A group exists only while at least one host is in it, because a host's group is 
 
 Hosts show an icon for their operating system in the cards and in the Library.
 
-- **Detection.** KryoTerm reads the system from the login banner, the first 4 KiB a session prints (for example "Welcome to Ubuntu 22.04"). It runs no commands on the server. A host shows a generic server icon until a banner names its system.
+- **Detection.** KyroTerm reads the system from the login banner, the first 4 KiB a session prints (for example "Welcome to Ubuntu 22.04"). It runs no commands on the server. A host shows a generic server icon until a banner names its system.
 - **Systems it recognizes:** Ubuntu, Debian, Raspberry Pi OS, Fedora, CentOS, Red Hat, Rocky, Alma, Amazon Linux, Arch, Manjaro, Alpine, openSUSE, Mint, Kali, NixOS, Gentoo, Proxmox, TrueNAS, Synology, OpenWrt, FreeBSD, OpenBSD, macOS, Windows and generic Linux.
 - **Choosing an icon.** Right-click a card, or use its **⋯** button, then pick from the **Icon** menu. A chosen icon is not replaced by detection. Pick **Detect automatically** to detect it again.
 - **Storage.** Icons are saved in `host-os.json` next to `data.json`. The saved data's format does not change, so the Rust application still reads it.
-- **Look.** Icons are colored monogram tiles drawn by KryoTerm, not other apps' logos.
+- **Look.** Icons are colored monogram tiles drawn by KyroTerm, not other apps' logos.
 
 Closing a running session asks first. **Don't ask again** stops the question: for a saved host it sets `skip_close_confirm` on that host; for other sessions it sets it in the settings.
 
 ### Unknown or changed host keys
 
-SSH checks host keys strictly. If a connection fails because the server's host key is unknown or has changed, KryoTerm scans the host's keys and shows their fingerprints. You can then do one of three things:
+SSH checks host keys strictly. If a connection fails because the server's host key is unknown or has changed, KyroTerm scans the host's keys and shows their fingerprints. You can then do one of three things:
 
-- **Save and connect**: adds the keys to KryoTerm's known hosts.
+- **Save and connect**: adds the keys to KyroTerm's known hosts.
 - **Replace and connect**: removes the keys saved for that host and port first. It is offered when keys are already saved or the key changed.
 - **Don't connect**: leaves the connection failed.
 
-For a changed key, KryoTerm offers only scanned keys that match the fingerprint OpenSSH reported for the server. Compare fingerprints with the server's administrator before trusting them. Your `~/.ssh/known_hosts` file is never edited.
+For a changed key, KyroTerm offers only scanned keys that match the fingerprint OpenSSH reported for the server. Compare fingerprints with the server's administrator before trusting them. Your `~/.ssh/known_hosts` file is never edited.
 
 ### Transports and credentials
 
@@ -115,12 +115,12 @@ The native terminal has no option to brighten bold text, so it ignores the saved
 
 ## Data
 
-KryoTerm reads the Rust application's saved data format and keeps it in a folder named `kryoterm`. When it starts, KryoTerm renames a data folder from before the rename (`termdeck`) to `kryoterm`, and it moves each saved password from the old keychain name (`termdeck`) to `kryoterm` the first time it reads it. The Rust application still uses the old names, so it no longer sees data that KryoTerm has moved. Set `KRYOTERM_DATA` to an alternate directory to test with a separate library. Close the Rust application before you edit the same library in Go.
+KyroTerm reads the Rust application's saved data format and keeps it in a folder named `kyroterm`. When it starts, KyroTerm renames a data folder from before the rename (`kryoterm`) to `kyroterm`, and it moves each saved password from the old keychain name (`kryoterm`) to `kyroterm` the first time it reads it. The Rust application still uses its own name, `termdeck`, so it does not share this data. Set `KYROTERM_DATA` to an alternate directory to test with a separate library. Close the Rust application before you edit the same library in Go.
 
 ## Automation
 
 Builds tagged `e2e` include MyGo's automation plugin. Set `MYGO_AUTOMATION` to a socket path and drive the window with `mygo-automation`:
 
 ```sh
-go build -tags e2e -o kryoterm-e2e.exe .
+go build -tags e2e -o kyroterm-e2e.exe .
 ```

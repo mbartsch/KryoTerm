@@ -44,7 +44,7 @@ static OSStatus scope_query(CFMutableDictionaryRef query, SecKeychainRef keychai
     return errSecSuccess;
 }
 
-static OSStatus kryoterm_read(const char *service, const char *account, CFIndex maxSize, CFIndex *size, void **secret) {
+static OSStatus kyroterm_read(const char *service, const char *account, CFIndex maxSize, CFIndex *size, void **secret) {
     SecKeychainRef keychain = NULL;
     OSStatus status = default_user_keychain(&keychain);
     if (status != errSecSuccess) return status;
@@ -81,7 +81,7 @@ static OSStatus kryoterm_read(const char *service, const char *account, CFIndex 
     return status;
 }
 
-static OSStatus kryoterm_write(const char *service, const char *account, CFIndex size, const void *secret) {
+static OSStatus kyroterm_write(const char *service, const char *account, CFIndex size, const void *secret) {
     SecKeychainRef keychain = NULL;
     OSStatus status = default_user_keychain(&keychain);
     if (status != errSecSuccess) return status;
@@ -153,7 +153,7 @@ func readKeychainPassword(service, id string, maxSize int) ([]byte, error) {
 	defer C.free(unsafe.Pointer(account))
 	var size C.CFIndex
 	var secret unsafe.Pointer
-	switch status := C.kryoterm_read(serviceName, account, C.CFIndex(maxSize), &size, &secret); status {
+	switch status := C.kyroterm_read(serviceName, account, C.CFIndex(maxSize), &size, &secret); status {
 	case C.errSecItemNotFound:
 		return nil, errCredentialNotFound
 	case C.errSecSuccess:
@@ -191,7 +191,7 @@ func writeNativeCredential(service, id, value string) error {
 	defer C.free(unsafe.Pointer(account))
 	raw := []byte(value)
 	defer clear(raw)
-	status := C.kryoterm_write(serviceName, account, C.CFIndex(len(raw)), unsafe.Pointer(unsafe.SliceData(raw)))
+	status := C.kyroterm_write(serviceName, account, C.CFIndex(len(raw)), unsafe.Pointer(unsafe.SliceData(raw)))
 	if status == C.errSecSuccess || (value == "" && status == C.errSecItemNotFound) {
 		return nil
 	}

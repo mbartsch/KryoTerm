@@ -7,7 +7,7 @@ import (
 
 // detachedEnv marks the copy of the app that detach starts, which runs the
 // window itself.
-const detachedEnv = "KRYOTERM_DETACHED"
+const detachedEnv = "KYROTERM_DETACHED"
 
 // detach starts the app again as a process of its own, away from the
 // terminal it was started from, so that the shell gets its prompt back at

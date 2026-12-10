@@ -50,7 +50,7 @@ func TestServiceSessions(t *testing.T) {
 	if info.Interactive {
 		enter = "\r"
 	}
-	if err := s.writeInput([]byte("echo kryoterm-service" + enter + "exit" + enter)); err != nil {
+	if err := s.writeInput([]byte("echo kyroterm-service" + enter + "exit" + enter)); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -61,7 +61,7 @@ func TestServiceSessions(t *testing.T) {
 	s.mu.Lock()
 	output, closed := string(s.output), s.closed
 	s.mu.Unlock()
-	if !closed || !strings.Contains(output, "kryoterm-service") {
+	if !closed || !strings.Contains(output, "kyroterm-service") {
 		t.Fatalf("closed %v, output %q", closed, output)
 	}
 	var streamed strings.Builder
@@ -73,7 +73,7 @@ func TestServiceSessions(t *testing.T) {
 			break
 		}
 	}
-	if !strings.Contains(streamed.String(), "kryoterm-service") {
+	if !strings.Contains(streamed.String(), "kyroterm-service") {
 		t.Fatalf("streamed %q", streamed.String())
 	}
 	next, err := w.reconnectSession(info.ID)

@@ -18,8 +18,8 @@ func TestCredentialRejectsInvalidInput(t *testing.T) {
 }
 
 func TestNativeCredentialRoundTrip(t *testing.T) {
-	if os.Getenv("KRYOTERM_TEST_CREDENTIALS") != "1" {
-		t.Skip("set KRYOTERM_TEST_CREDENTIALS=1 to test with a temporary synthetic keychain entry")
+	if os.Getenv("KYROTERM_TEST_CREDENTIALS") != "1" {
+		t.Skip("set KYROTERM_TEST_CREDENTIALS=1 to test with a temporary synthetic keychain entry")
 	}
 	id := "test-" + NewRecordID()
 	t.Cleanup(func() {
@@ -47,8 +47,8 @@ func TestNativeCredentialRoundTrip(t *testing.T) {
 }
 
 func TestCredentialMovesFromLegacyService(t *testing.T) {
-	if os.Getenv("KRYOTERM_TEST_CREDENTIALS") != "1" {
-		t.Skip("set KRYOTERM_TEST_CREDENTIALS=1 to test with a temporary synthetic keychain entry")
+	if os.Getenv("KYROTERM_TEST_CREDENTIALS") != "1" {
+		t.Skip("set KYROTERM_TEST_CREDENTIALS=1 to test with a temporary synthetic keychain entry")
 	}
 	id := "test-" + NewRecordID()
 	t.Cleanup(func() {

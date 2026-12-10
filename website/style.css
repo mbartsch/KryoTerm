@@ -34,7 +34,7 @@
   color-scheme: dark;
 }
 
-/* Light page theme. The hero terminal switches to KryoTerm's Default Light
+/* Light page theme. The hero terminal switches to KyroTerm's Default Light
    scheme, with darker greens and yellows so the text stays readable. */
 :root[data-theme="light"] {
   --bg: #f6f7fb;

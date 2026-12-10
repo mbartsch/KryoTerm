@@ -34,13 +34,13 @@ func (capture *ptyCapture) String() string {
 func TestPTYInteractiveShell(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	program, args, commands := "/bin/sh", []string{"-i"}, "stty size\rprintf '%s\\n' kryoterm-$KRYOTERM_PTY_SUFFIX\r"
+	program, args, commands := "/bin/sh", []string{"-i"}, "stty size\rprintf '%s\\n' kyroterm-$KYROTERM_PTY_SUFFIX\r"
 	if runtime.GOOS == "windows" {
 		program, args = "cmd.exe", []string{"/D", "/Q"}
-		commands = "echo kryoterm-%KRYOTERM_PTY_SUFFIX%\r"
+		commands = "echo kyroterm-%KYROTERM_PTY_SUFFIX%\r"
 	}
 	var output ptyCapture
-	env := append(os.Environ(), "KRYOTERM_PTY_SUFFIX=pty-output")
+	env := append(os.Environ(), "KYROTERM_PTY_SUFFIX=pty-output")
 	input, wait, err := openPTYWithEnv(ctx, program, args, env, t.TempDir(), &output)
 	if errors.Is(err, errPTYUnavailable) {
 		t.Skip(err)
@@ -57,7 +57,7 @@ func TestPTYInteractiveShell(t *testing.T) {
 	}
 	ticker := time.NewTicker(20 * time.Millisecond)
 	defer ticker.Stop()
-	for !strings.Contains(output.String(), "kryoterm-pty-output") {
+	for !strings.Contains(output.String(), "kyroterm-pty-output") {
 		select {
 		case <-ctx.Done():
 			t.Fatalf("expected command output, got %q", output.String())

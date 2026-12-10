@@ -134,12 +134,12 @@ func runNative(w *workspace, shutdown func()) error {
 	mygo.App.WhenReady(func() {
 		mygo.App.SetMenu(a.menu())
 		a.win = mygo.NewWindow(framed(mygo.WindowOptions{
-			Title: "KryoTerm", Width: 1180, Height: 760, MinWidth: 640, MinHeight: 420,
+			Title: "KyroTerm", Width: 1180, Height: 760, MinWidth: 640, MinHeight: 420,
 			Content: ui.View(a.view),
 		}))
 		a.frame.track(a.win)
 		if loadErr != nil {
-			go mygo.Dialog.Error("KryoTerm could not load its terminal", loadErr.Error()+"\n\nPut ghostty-vt.dll next to the executable, or connect to the internet once so that it can be downloaded.")
+			go mygo.Dialog.Error("KyroTerm could not load its terminal", loadErr.Error()+"\n\nPut ghostty-vt.dll next to the executable, or connect to the internet once so that it can be downloaded.")
 		}
 	})
 	err := mygo.App.Run()

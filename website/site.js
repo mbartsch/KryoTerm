@@ -1,4 +1,4 @@
-// The color schemes of KryoTerm's settings, as in native_style.go:
+// The color schemes of KyroTerm's settings, as in native_style.go:
 // name, background, foreground, then the 16 program colors.
 const palettes = [
   ["Default Dark", "141729", "21b568", "343851 f24e50 008463 eca855 08639f c13282 2091f6 e2e3e8 8d91a5 ff7375 3ed7be fdc47d 6ba0c3 ff7dc5 44a7ff ffffff"],

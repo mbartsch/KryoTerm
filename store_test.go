@@ -164,7 +164,7 @@ func TestStoreKeyPathAndSessionLogLimit(t *testing.T) {
 
 func TestMoveLegacyStoreDir(t *testing.T) {
 	base := t.TempDir()
-	legacy, dir := filepath.Join(base, "termdeck"), filepath.Join(base, "kryoterm")
+	legacy, dir := filepath.Join(base, "kryoterm"), filepath.Join(base, "kyroterm")
 	if err := moveLegacyStoreDir(dir); err != nil {
 		t.Fatalf("move with no legacy folder: %v", err)
 	}

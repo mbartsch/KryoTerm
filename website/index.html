@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KryoTerm — native SSH, Telnet, Serial and SFTP terminal</title>
-<meta name="description" content="KryoTerm is a native desktop terminal workspace written in Go: SSH, Telnet, Serial, SFTP and local shells in tabs and split panes, with a host library and 14 color schemes.">
+<title>KyroTerm — native SSH, Telnet, Serial and SFTP terminal</title>
+<meta name="description" content="KyroTerm is a native desktop terminal workspace written in Go: SSH, Telnet, Serial, SFTP and local shells in tabs and split panes, with a host library and 14 color schemes.">
 <meta name="theme-color" content="#141729">
 <script>
   try { document.documentElement.dataset.theme = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); } catch (e) {}
@@ -19,7 +19,7 @@
   <div class="wrap top-inner">
     <a class="brand" href="#">
       <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m7 10 3 2-3 2M12 15h5"/></svg>
-      KryoTerm
+      KyroTerm
     </a>
     <nav aria-label="Page">
       <a href="#features">Features</a>
@@ -41,7 +41,7 @@
       <div class="hero-copy">
         <p class="eyebrow">Native desktop terminal, written in Go</p>
         <h1>All your servers in one window.</h1>
-        <p class="lede">KryoTerm opens SSH, Telnet, Serial and SFTP sessions next to local shells, in tabs and split panes. It is a native app with no webview, and its terminals render with libghostty-vt.</p>
+        <p class="lede">KyroTerm opens SSH, Telnet, Serial and SFTP sessions next to local shells, in tabs and split panes. It is a native app with no webview, and its terminals render with libghostty-vt.</p>
         <div class="cta">
           <a class="btn" href="#get-started">Build from source</a>
           <a class="btn btn-ghost" href="#features">See what it does</a>
@@ -49,7 +49,7 @@
         <p class="platforms">Windows · macOS · Linux</p>
       </div>
 
-      <figure class="window" aria-label="KryoTerm window with two terminals side by side">
+      <figure class="window" aria-label="KyroTerm window with two terminals side by side">
         <div class="titlebar">
           <div class="tab active"><span class="dot live"></span>build-server<span class="x" aria-hidden="true">×</span></div>
           <div class="tab"><span class="dot live"></span>Local shell<span class="x" aria-hidden="true">×</span></div>
@@ -65,11 +65,11 @@
 <span class="c2">●</span> nginx.service
    Active: <span class="c2">active (running)</span>
 <span class="c2">admin@build</span>:<span class="c4">~</span>$ <span class="cursor"> </span></pre>
-          <pre class="term"><span class="c6">PS C:\dev\kryoterm&gt;</span> go test ./...
-<span class="c2">ok</span>   kryoterm   4.812s
-<span class="c6">PS C:\dev\kryoterm&gt;</span> git status -s
+          <pre class="term"><span class="c6">PS C:\dev\kyroterm&gt;</span> go test ./...
+<span class="c2">ok</span>   kyroterm   4.812s
+<span class="c6">PS C:\dev\kyroterm&gt;</span> git status -s
 <span class="c3">?? website/</span>
-<span class="c6">PS C:\dev\kryoterm&gt;</span></pre>
+<span class="c6">PS C:\dev\kyroterm&gt;</span></pre>
         </div>
       </figure>
     </div>
@@ -103,7 +103,7 @@
         <li class="card">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
           <h3>Strict host keys</h3>
-          <p>An unknown or changed host key stops the connection. KryoTerm scans the keys and shows their fingerprints, and you choose whether to trust them.</p>
+          <p>An unknown or changed host key stops the connection. KyroTerm scans the keys and shows their fingerprints, and you choose whether to trust them.</p>
         </li>
         <li class="card">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/></svg>
@@ -118,7 +118,7 @@
         <li class="card">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg>
           <h3>Browser mode too</h3>
-          <p>Run <code>kryoterm --web</code> to serve the browser interface on a loopback URL, with xterm.js terminals and the same library.</p>
+          <p>Run <code>kyroterm --web</code> to serve the browser interface on a loopback URL, with xterm.js terminals and the same library.</p>
         </li>
       </ul>
     </div>
@@ -138,7 +138,7 @@
 
       <div role="tabpanel" tabindex="0" id="shot-home" aria-labelledby="tab-home">
         <div class="window mock" role="img" aria-label="The home screen: saved hosts as cards, each with an icon for its operating system">
-          <div class="app-bar"><span class="brand-name">KryoTerm</span><span class="spacer"></span><span class="pill hide-sm">+ Local shell</span><span class="pill">+ Connect</span><span class="pill hide-sm">Library</span><span class="pill hide-sm">Sessions</span></div>
+          <div class="app-bar"><span class="brand-name">KyroTerm</span><span class="spacer"></span><span class="pill hide-sm">+ Local shell</span><span class="pill">+ Connect</span><span class="pill hide-sm">Library</span><span class="pill hide-sm">Sessions</span></div>
           <div class="home">
             <div class="home-head"><div><h4>Open a session</h4><p class="muted">Connect to a saved host, or start a local shell.</p></div><span class="pill">Add host</span></div>
             <div class="hosts"><div class="host"><div class="host-top"><span class="badge" style="background:#c2410c">Ub</span>Build server</div><div class="addr muted">admin@build.example.test</div><span class="tag">SSH</span> <span class="muted">2 min ago</span></div><div class="host"><div class="host-top"><span class="badge" style="background:#b45309">Px</span>Proxmox</div><div class="addr muted">root@pve.example.test</div><span class="tag">SSH</span> <span class="muted">Yesterday</span></div><div class="host"><div class="host-top"><span class="badge" style="background:#0369a1">TN</span>Home NAS</div><div class="addr muted">admin@nas.example.test</div><span class="tag">SSH</span> <span class="muted">Yesterday</span></div><div class="host"><div class="host-top"><span class="badge" style="background:#be123c">Pi</span>Pi-hole</div><div class="addr muted">pi@pihole.example.test</div><span class="tag">SSH</span> <span class="muted">3 days ago</span></div><div class="host"><div class="host-top"><span class="badge" style="background:#0e7490">OW</span>Router</div><div class="addr muted">root@router.example.test</div><span class="tag">SSH</span> <span class="muted">Last week</span></div><div class="host"><div class="host-top"><span class="badge" style="background:#9f1239">De</span>Staging DB</div><div class="addr muted">admin@db.staging.example.test</div><span class="tag">SSH</span> <span class="muted">Last week</span></div></div>
@@ -149,7 +149,7 @@
 
       <div role="tabpanel" tabindex="0" id="shot-connect" aria-labelledby="tab-connect" hidden>
         <div class="window mock" role="img" aria-label="The Connect dialog with protocol, host and port fields over an open terminal">
-          <div class="app-bar"><span class="brand-name">KryoTerm</span><span class="pill on">× build-server</span><span class="spacer"></span><span class="pill hide-sm">+ Local shell</span><span class="pill">+ Connect</span><span class="pill hide-sm">Library</span><span class="pill hide-sm">Sessions</span></div>
+          <div class="app-bar"><span class="brand-name">KyroTerm</span><span class="pill on">× build-server</span><span class="spacer"></span><span class="pill hide-sm">+ Local shell</span><span class="pill">+ Connect</span><span class="pill hide-sm">Library</span><span class="pill hide-sm">Sessions</span></div>
           <div class="backdrop">admin@build:~$ uptime
  14:02:11 up 41 days, load 0.42
 admin@build:~$ ls /var/www
@@ -169,7 +169,7 @@ admin@build:~$</div><div class="scrim"></div>
 
       <div role="tabpanel" tabindex="0" id="shot-hostkey" aria-labelledby="tab-hostkey" hidden>
         <div class="window mock" role="img" aria-label="A dialog saying the host key is unknown, with the scanned key fingerprints and choices to trust them">
-          <div class="app-bar"><span class="brand-name">KryoTerm</span><span class="pill on">× web-02</span><span class="spacer"></span><span class="pill hide-sm">+ Local shell</span><span class="pill">+ Connect</span><span class="pill hide-sm">Library</span><span class="pill hide-sm">Sessions</span></div>
+          <div class="app-bar"><span class="brand-name">KyroTerm</span><span class="pill on">× web-02</span><span class="spacer"></span><span class="pill hide-sm">+ Local shell</span><span class="pill">+ Connect</span><span class="pill hide-sm">Library</span><span class="pill hide-sm">Sessions</span></div>
           <div class="backdrop">admin@build:~$ uptime
  14:02:11 up 41 days, load 0.42
 admin@build:~$ ls /var/www
@@ -177,17 +177,17 @@ app  releases  shared
 admin@build:~$</div><div class="scrim"></div>
           <div class="dialog wide">
             <h4>Unknown host key for web-02.example.test</h4>
-            <p>KryoTerm has no saved key for this host, so the connection was refused. Compare these fingerprints with the ones the server's administrator gives you before trusting them.</p>
+            <p>KyroTerm has no saved key for this host, so the connection was refused. Compare these fingerprints with the ones the server's administrator gives you before trusting them.</p>
             <div class="fp">ssh-ed25519  SHA256:Qm9vdC1zZXJ2ZXIta2V5LWZpbmdlcnByaW50<br>ecdsa-sha2-nistp256  SHA256:c2Nhbm5lZC1rZXktZm9yLWRlbW8tb25seQ<br>ssh-rsa  SHA256:bW9ja2VkLWZpbmdlcnByaW50LXJzYS1rZXk</div>
             <div class="actions"><span class="pill">Don't connect</span><span class="pill on">Save and connect</span></div>
           </div>
         </div>
-        <p class="shot-caption">An unknown or changed key stops the connection until you decide. KryoTerm keeps its own known hosts; your ~/.ssh/known_hosts is never edited.</p>
+        <p class="shot-caption">An unknown or changed key stops the connection until you decide. KyroTerm keeps its own known hosts; your ~/.ssh/known_hosts is never edited.</p>
       </div>
 
       <div role="tabpanel" tabindex="0" id="shot-sftp" aria-labelledby="tab-sftp" hidden>
         <div class="window mock" role="img" aria-label="The SFTP file browser for build-server, listing folders and files with Open and Download buttons">
-          <div class="app-bar"><span class="brand-name">KryoTerm</span><span class="pill on">× build-server</span><span class="spacer"></span><span class="pill hide-sm">+ Local shell</span><span class="pill">+ Connect</span><span class="pill hide-sm">Library</span><span class="pill hide-sm">Sessions</span></div>
+          <div class="app-bar"><span class="brand-name">KyroTerm</span><span class="pill on">× build-server</span><span class="spacer"></span><span class="pill hide-sm">+ Local shell</span><span class="pill">+ Connect</span><span class="pill hide-sm">Library</span><span class="pill hide-sm">Sessions</span></div>
           <div class="backdrop">admin@build:~$ uptime
  14:02:11 up 41 days, load 0.42
 admin@build:~$ ls /var/www
@@ -271,7 +271,7 @@ admin@build:~$</div><div class="scrim"></div>
   <section id="get-started" class="section">
     <div class="wrap">
       <h2>Get started</h2>
-      <p class="section-lede">Clone <a href="https://github.com/mbartsch/KryoTerm">the repository</a> and build with Go 1.27.3 or later. Until MyGo v1.0.0-beta.8 ships, the build also needs a patched MyGo checkout in <code>../mygo-local</code>; the README has the three commands. A plain build downloads libghostty-vt on first start. To run offline, put the library next to the executable.</p>
+      <p class="section-lede">Clone <a href="https://github.com/mbartsch/KyroTerm">the repository</a> and build with Go 1.27.3 or later. Until MyGo v1.0.0-beta.8 ships, the build also needs a patched MyGo checkout in <code>../mygo-local</code>; the README has the three commands. A plain build downloads libghostty-vt on first start. To run offline, put the library next to the executable.</p>
       <div class="steps">
         <div class="step">
           <h3><span class="num">1</span>Build</h3>
@@ -280,13 +280,13 @@ go test ./...</code></pre>
         </div>
         <div class="step">
           <h3><span class="num">2</span>Windows release build</h3>
-<pre class="code"><code>go build -ldflags=-H=windowsgui -o kryoterm.exe .</code></pre>
+<pre class="code"><code>go build -ldflags=-H=windowsgui -o kyroterm.exe .</code></pre>
         </div>
         <div class="step">
           <h3><span class="num">3</span>Run</h3>
-<pre class="code"><code>kryoterm              # native window
-kryoterm --foreground # keep the terminal attached
-kryoterm --web        # browser interface</code></pre>
+<pre class="code"><code>kyroterm              # native window
+kyroterm --foreground # keep the terminal attached
+kyroterm --web        # browser interface</code></pre>
         </div>
       </div>
     </div>
@@ -295,8 +295,8 @@ kryoterm --web        # browser interface</code></pre>
 
 <footer class="foot">
   <div class="wrap foot-inner">
-    <span class="brand small">KryoTerm</span>
-    <span>Built with Go, MyGo and libghostty-vt. <a href="https://github.com/mbartsch/KryoTerm">Source on GitHub</a></span>
+    <span class="brand small">KyroTerm</span>
+    <span>Built with Go, MyGo and libghostty-vt. <a href="https://github.com/mbartsch/KyroTerm">Source on GitHub</a></span>
   </div>
 </footer>
 </body>

@@ -287,11 +287,11 @@ func defaultStoreDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(base, "kryoterm"), nil
+	return filepath.Join(base, "kyroterm"), nil
 }
 
 // moveLegacyStoreDir renames the data folder saved before the app was renamed
-// to KryoTerm. It does nothing once dir exists and holds anything.
+// to KyroTerm. It does nothing once dir exists and holds anything.
 func moveLegacyStoreDir(dir string) error {
 	if _, err := os.Lstat(dir); err == nil {
 		// os.Remove deletes only an empty folder, which would hide the old data.
@@ -301,7 +301,7 @@ func moveLegacyStoreDir(dir string) error {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	legacy := filepath.Join(filepath.Dir(dir), "termdeck")
+	legacy := filepath.Join(filepath.Dir(dir), "kryoterm")
 	if _, err := os.Lstat(legacy); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
@@ -310,9 +310,9 @@ func moveLegacyStoreDir(dir string) error {
 	}
 	if err := os.Rename(legacy, dir); err != nil {
 		if _, statErr := os.Lstat(dir); statErr == nil {
-			return nil // another KryoTerm process moved it first
+			return nil // another KyroTerm process moved it first
 		}
-		return fmt.Errorf("move saved data from %s to %s (close TermDeck and the Rust application, then start KryoTerm again): %w", legacy, dir, err)
+		return fmt.Errorf("move saved data from %s to %s (close KryoTerm, then start KyroTerm again): %w", legacy, dir, err)
 	}
 	return nil
 }
@@ -358,7 +358,7 @@ func (s *Store) Snapshot() Data {
 	return s.data.clone()
 }
 
-// reload adopts data.json when another KryoTerm window, or the Rust
+// reload adopts data.json when another KyroTerm window, or the Rust
 // application, saved it since this process last read or wrote it. The
 // caller holds s.mu.
 func (s *Store) reload() error {
@@ -463,7 +463,7 @@ func replacePrivateFile(path string, contents []byte) error {
 	if err := os.MkdirAll(parent, 0o700); err != nil {
 		return err
 	}
-	temp, err := os.CreateTemp(parent, ".kryoterm-*")
+	temp, err := os.CreateTemp(parent, ".kyroterm-*")
 	if err != nil {
 		return err
 	}

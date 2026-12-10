@@ -17,13 +17,13 @@ jobs:
       matrix:
         include:
           - runner: ubuntu-latest
-            binary: kryoterm-linux-amd64
+            binary: kyroterm-linux-amd64
           - runner: windows-latest
-            binary: kryoterm-windows-amd64.exe
+            binary: kyroterm-windows-amd64.exe
           - runner: macos-latest
-            binary: kryoterm-macos-arm64
+            binary: kyroterm-macos-arm64
           - runner: macos-15-intel
-            binary: kryoterm-macos-amd64
+            binary: kyroterm-macos-amd64
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read

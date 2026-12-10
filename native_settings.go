@@ -396,7 +396,7 @@ func terminalPreview(prefs terminalPrefs) {
 	ui.Column().Label("Preview").Style(previewStyle, s.Background(s.Hex("#"+palette.Background)), s.Font(font.Family),
 		s.FontSize(font.Size), s.TextColor(fg)).Children(func() {
 		line(func() {
-			text("user@kryoterm", colors[2])
+			text("user@kyroterm", colors[2])
 			text(":", fg)
 			text("~/projects", colors[4])
 			text("$ ls -l", fg)

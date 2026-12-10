@@ -161,12 +161,12 @@ func processCommand(ctx context.Context, program string, args []string, options 
 			return nil, nil, err
 		}
 		cmd.Env = append(os.Environ(),
-			"SSH_ASKPASS="+executable, "SSH_ASKPASS_REQUIRE=force", "DISPLAY=kryoterm-local",
-			"KRYOTERM_ASKPASS_HOST="+options.credentials[0],
-			"KRYOTERM_ASKPASS_IDENTITY="+options.credentials[1],
-			"KRYOTERM_ASKPASS_KEY="+options.credentials[2],
-			"KRYOTERM_ASKPASS_DESTINATION="+options.Destination,
-			"KRYOTERM_ASKPASS_KEY_PATH="+options.keyPath,
+			"SSH_ASKPASS="+executable, "SSH_ASKPASS_REQUIRE=force", "DISPLAY=kyroterm-local",
+			"KYROTERM_ASKPASS_HOST="+options.credentials[0],
+			"KYROTERM_ASKPASS_IDENTITY="+options.credentials[1],
+			"KYROTERM_ASKPASS_KEY="+options.credentials[2],
+			"KYROTERM_ASKPASS_DESTINATION="+options.Destination,
+			"KYROTERM_ASKPASS_KEY_PATH="+options.keyPath,
 		)
 	} else if options.Destination != "" {
 		cmd.Env = append(os.Environ(), "SSH_ASKPASS_REQUIRE=never")
@@ -328,12 +328,12 @@ func main() {
 	go removeStaleKnownHostsFiles()
 	store, err := openWorkspaceStore()
 	if err != nil {
-		reportStartupError("KryoTerm could not open its saved data", err)
+		reportStartupError("KyroTerm could not open its saved data", err)
 		log.Fatal(err)
 	}
 	w := &workspace{ctx: ctx, sessions: make(map[string]*session), store: store}
 	if err := runNative(w, stop); err != nil {
-		showFatalError("KryoTerm could not start", err.Error())
+		showFatalError("KyroTerm could not start", err.Error())
 		log.Fatal(err)
 	}
 }

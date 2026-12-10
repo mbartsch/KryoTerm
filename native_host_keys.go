@@ -16,7 +16,7 @@ import (
 type hostKeyRequest struct {
 	tab     *tab
 	problem hostKeyProblem
-	// saved is set when KryoTerm has keys saved for the host.
+	// saved is set when KyroTerm has keys saved for the host.
 	saved bool
 }
 
@@ -63,7 +63,7 @@ func (a *nativeApp) checkHostKey(t *tab) {
 func (a *nativeApp) hostKeyDialog() {
 	ui.DialogFor(a.hostKey, func(r *hostKeyRequest, panel ui.Element) {
 		title := "Unknown host key for " + r.name()
-		message := "KryoTerm has no saved key for this host, so the connection was refused. " +
+		message := "KyroTerm has no saved key for this host, so the connection was refused. " +
 			"Compare these fingerprints with the ones the server's administrator gives you before trusting them."
 		if r.problem.Changed {
 			title = "The host key for " + r.name() + " has changed"

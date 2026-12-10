@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"kryoterm/internal/xcrypto/nacl/secretbox"
+	"kyroterm/internal/xcrypto/nacl/secretbox"
 )
 
 var errTermiusLocked = errors.New("could not unlock protected Termius records")

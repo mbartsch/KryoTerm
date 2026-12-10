@@ -35,9 +35,9 @@ This package is interoperable with NaCl: https://nacl.cr.yp.to/secretbox.html.
 package secretbox
 
 import (
-	"kryoterm/internal/xcrypto/internal/alias"
-	"kryoterm/internal/xcrypto/internal/poly1305"
-	"kryoterm/internal/xcrypto/salsa20/salsa"
+	"kyroterm/internal/xcrypto/internal/alias"
+	"kyroterm/internal/xcrypto/internal/poly1305"
+	"kyroterm/internal/xcrypto/salsa20/salsa"
 )
 
 // Overhead is the number of bytes of overhead when boxing a message.
