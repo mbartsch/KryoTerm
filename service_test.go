@@ -198,6 +198,9 @@ func TestConnectRequest(t *testing.T) {
 	if _, _, err := connectRequest("SSH", "host", "70000"); err == nil {
 		t.Fatal("accepted port 70000")
 	}
+	if _, _, err := connectRequest("Serial", "COM3", "4000001"); err == nil {
+		t.Fatal("accepted baud 4000001")
+	}
 }
 
 func TestReadEditor(t *testing.T) {

@@ -290,10 +290,10 @@ func (a *nativeApp) serialSettings() {
 		ui.Combobox(baud, baudChoices).Label("Baud rate").Style(s.Width(140))
 	})
 	dataBits := choiceSetting(a, []string{"5", "6", "7", "8"}, func(s Settings) string { return strconv.Itoa(int(s.Serial.DataBits)) },
-		func(s *Settings, v string) { n, _ := strconv.Atoi(v); s.Serial.DataBits = uint8(n) })
+		func(s *Settings, v string) { n, _ := strconv.ParseUint(v, 10, 8); s.Serial.DataBits = uint8(n) })
 	settingRow("Data bits", "", func() { ui.Segmented(dataBits, "5", "6", "7", "8").Label("Data bits") })
 	stopBits := choiceSetting(a, []string{"1", "2"}, func(s Settings) string { return strconv.Itoa(int(s.Serial.StopBits)) },
-		func(s *Settings, v string) { n, _ := strconv.Atoi(v); s.Serial.StopBits = uint8(n) })
+		func(s *Settings, v string) { n, _ := strconv.ParseUint(v, 10, 8); s.Serial.StopBits = uint8(n) })
 	settingRow("Stop bits", "", func() { ui.Segmented(stopBits, "1", "2").Label("Stop bits") })
 	parity := choiceSetting(a, []string{"None", "Even", "Odd"}, func(s Settings) string { return s.Serial.Parity },
 		func(s *Settings, v string) { s.Serial.Parity = v })

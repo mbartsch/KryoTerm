@@ -57,25 +57,26 @@ func connectRequest(protocol, destination, port string) (options sessionOptions,
 	if destination == "" {
 		return options, nil, fmt.Errorf("Enter an SSH host or config alias")
 	}
-	limit := uint64(65535)
+	port = strings.TrimSpace(port)
 	if protocol == "Serial" {
-		limit = 4_000_000
-	}
-	var number uint64
-	if port = strings.TrimSpace(port); port != "" {
-		number, err = strconv.ParseUint(port, 10, 32)
-		if err != nil || number > limit {
-			if protocol == "Serial" {
+		baud := 0
+		if port != "" {
+			if baud, err = strconv.Atoi(port); err != nil || baud < 0 || baud > 4_000_000 {
 				return options, nil, fmt.Errorf("Enter a baud rate up to 4000000")
 			}
+		}
+		return sessionOptions{Protocol: "serial", Address: destination, Baud: baud}, nil, nil
+	}
+	var number uint64
+	if port != "" {
+		// Parsed at 16 bits, so the conversions below cannot overflow.
+		if number, err = strconv.ParseUint(port, 10, 16); err != nil {
 			return options, nil, fmt.Errorf("Enter a port from 1 to 65535")
 		}
 	}
 	switch protocol {
 	case "SFTP":
 		return options, &fileTarget{Destination: destination, Port: uint16(number)}, nil
-	case "Serial":
-		return sessionOptions{Protocol: "serial", Address: destination, Baud: int(number)}, nil, nil
 	default:
 		return sessionOptions{Protocol: strings.ToLower(protocol), Address: destination, Port: uint16(number)}, nil, nil
 	}

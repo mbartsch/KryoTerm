@@ -112,7 +112,8 @@ func (c *sessionConn) display(data []byte) []byte {
 	if !c.latin1 && c.interactive {
 		return data
 	}
-	out := make([]byte, 0, len(data)+len(data)/8)
+	// append grows out for the added CRs and multibyte runes.
+	out := make([]byte, 0, len(data))
 	for _, b := range data {
 		if !c.interactive && b == '\n' && !c.lastCR {
 			out = append(out, '\r')
