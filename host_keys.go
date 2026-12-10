@@ -10,10 +10,11 @@ import (
 	"strings"
 )
 
-// sshPathOption writes path for an ssh option value, which expands % tokens
-// and $ variables and takes \ as an escape.
+// sshPathOption writes path for an ssh option value in quotes, which
+// expands % tokens and takes \ as an escape. A $ stays as it is: ssh only
+// expands ${NAME}, which it cannot escape.
 func sshPathOption(path string) string {
-	return strings.NewReplacer("\\", "/", "%", "%%", "$", "\\$").Replace(path)
+	return strings.NewReplacer("\\", "/", "%", "%%").Replace(path)
 }
 
 // recoverHostKey uses the SSH client when ssh-keyscan cannot fetch a key.

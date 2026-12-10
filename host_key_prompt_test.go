@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -120,5 +123,20 @@ func TestProblemMatchesTargets(t *testing.T) {
 	}
 	if problemMatchesTargets(hostKeyProblem{Host: "192.168.98.107", Port: 22}, nil) {
 		t.Fatal("matched with no resolved targets")
+	}
+}
+
+func TestSSHPathOptionReachesSSH(t *testing.T) {
+	if _, err := exec.LookPath("ssh"); err != nil {
+		t.Skip("OpenSSH is unavailable")
+	}
+	path := filepath.Join(t.TempDir(), "a%b$c d", "known_hosts")
+	output, err := exec.Command("ssh", "-G", "-F", "none", "-o", "UserKnownHostsFile=\""+sshPathOption(path)+"\"", "box.test").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "userknownhostsfile " + filepath.ToSlash(path)
+	if !strings.Contains(string(output), want+"\n") && !strings.Contains(string(output), want+"\r\n") {
+		t.Fatalf("ssh reads another path than %q:\n%s", filepath.ToSlash(path), output)
 	}
 }
