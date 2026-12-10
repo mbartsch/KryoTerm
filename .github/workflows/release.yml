@@ -96,4 +96,17 @@ jobs:
             next_tag="${latest_version%.*}.$((patch + 1))"
           fi
 
-          gh release create "$next_tag" dist/* --target "$GITHUB_SHA" --generate-notes
+          # GitHub's generated notes list only merged pull requests, so list the
+          # commits since the previous release above them.
+          range=$GITHUB_SHA
+          if [[ -n "$latest_version" ]]; then
+            previous_tag=$(git tag --list "$latest_version" "v$latest_version" | head -n 1)
+            range="$previous_tag..$GITHUB_SHA"
+          fi
+          {
+            echo "## Changes"
+            echo
+            git log --no-merges --format='- %s (%h)' "$range"
+          } > notes.md
+
+          gh release create "$next_tag" dist/* --target "$GITHUB_SHA" --notes-file notes.md --generate-notes
