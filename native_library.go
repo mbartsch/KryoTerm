@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -17,10 +18,33 @@ import (
 // (parent.child for nested settings), a label, its kind, and its value when
 // the record has none. kind is text, number, checkbox, textarea or password,
 // "@collection" for a reference to another record, or "select" with options.
+// suggestions, if any, lists values a text or number field offers while
+// taking any other. protocols, if any, are the host protocols the field
+// shows for; the editor saves only the fields it shows.
 type fieldSpec struct {
 	key, label, kind string
 	options          []string
 	fallback         any
+	suggestions      func() []string
+	protocols        []string
+}
+
+// forProtocols shows a host field only for the given protocols.
+func forProtocols(spec fieldSpec, protocols ...string) fieldSpec {
+	spec.protocols = protocols
+	return spec
+}
+
+// suggest offers values in a field that takes any value, listed each time
+// the editor opens, so a device plugged in later shows.
+func suggest(spec fieldSpec, suggestions func() []string) fieldSpec {
+	spec.suggestions = suggestions
+	return spec
+}
+
+// shown reports whether a field shows for the protocol chosen.
+func (spec fieldSpec) shown(protocol string) bool {
+	return len(spec.protocols) == 0 || slices.Contains(spec.protocols, protocol)
 }
 
 func field(key, label string) fieldSpec { return fieldSpec{key: key, label: label, kind: "text"} }
@@ -40,12 +64,19 @@ type collectionSpec struct {
 
 var libraryCollections = []collectionSpec{
 	{"hosts", "Hosts", []fieldSpec{
-		field("label", "Label"), choice("protocol", "Protocol", "Ssh", "Telnet"),
-		field("address", "Address"), fieldOf("port", "Port", "number", 22),
-		field("username", "Username"), field("group", "Group"), field("tags", "Tags"),
-		fieldOf("key_id", "Key", "@keys", nil), fieldOf("identity_id", "Identity", "@identities", nil),
-		fieldOf("jump_id", "Jump host", "@hosts", nil), fieldOf("startup_snippet", "Startup snippet", "@snippets", nil),
-		field("term_type", "Terminal type"), fieldOf("latin1", "Latin-1", "checkbox", nil),
+		field("label", "Label"), choice("protocol", "Protocol", ProtocolSSH, ProtocolTelnet, ProtocolSerial, ProtocolLocal),
+		forProtocols(field("address", "Address"), ProtocolSSH, ProtocolTelnet),
+		forProtocols(suggest(field("address", "Device"), serialDevices), ProtocolSerial),
+		forProtocols(suggest(fieldOf("baud", "Baud rate (blank for the Serial settings’)", "number", nil), func() []string { return baudChoices }), ProtocolSerial),
+		forProtocols(suggest(field("shell", "Shell (blank for the system’s)"), localShellChoices), ProtocolLocal),
+		forProtocols(fieldOf("port", "Port", "number", 22), ProtocolSSH, ProtocolTelnet),
+		forProtocols(field("username", "Username"), ProtocolSSH, ProtocolTelnet),
+		field("group", "Group"), field("tags", "Tags"),
+		forProtocols(fieldOf("key_id", "Key", "@keys", nil), ProtocolSSH),
+		forProtocols(fieldOf("identity_id", "Identity", "@identities", nil), ProtocolSSH),
+		forProtocols(fieldOf("jump_id", "Jump host", "@hosts", nil), ProtocolSSH),
+		forProtocols(fieldOf("startup_snippet", "Startup snippet", "@snippets", nil), ProtocolSSH),
+		suggest(field("term_type", "Terminal type"), func() []string { return termTypeChoices }), fieldOf("latin1", "Latin-1", "checkbox", nil),
 		fieldOf("skip_close_confirm", "Skip close confirmation", "checkbox", nil),
 	}},
 	{"identities", "Identities", []fieldSpec{
@@ -591,8 +622,17 @@ func (a *nativeApp) editorDialog() {
 		fields := make([]editorField, len(r.fields))
 		ui.ScrollView().Style(s.MaxHeight(480)).Children(func() {
 			ui.Column().Style(s.Gap(10), s.Padding(2, 4)).Children(func() {
+				var protocol *ui.Signal[string]
 				for i, spec := range r.fields {
-					fields[i] = a.editorControl(r, spec)
+					fields[i] = newEditorField(r, spec)
+					if spec.key == "protocol" {
+						protocol = fields[i].text
+					}
+					if len(spec.protocols) == 0 || protocol == nil {
+						a.editorControl(r, fields[i])
+						continue
+					}
+					ui.Show(func() bool { return spec.shown(protocol.Get()) }, func() { a.editorControl(r, fields[i]) })
 				}
 			})
 		})
@@ -641,8 +681,8 @@ func (a *nativeApp) editorDialog() {
 	})
 }
 
-// editorControl makes a field's control from the record's value.
-func (a *nativeApp) editorControl(r *editorRequest, spec fieldSpec) editorField {
+// newEditorField holds a field's value, from the record's.
+func newEditorField(r *editorRequest, spec fieldSpec) editorField {
 	current := lookupField(r.values, spec.key)
 	if current == nil {
 		current = spec.fallback
@@ -651,7 +691,6 @@ func (a *nativeApp) editorControl(r *editorRequest, spec fieldSpec) editorField 
 	if spec.kind == "checkbox" {
 		on, _ := current.(bool)
 		f.checked = ui.NewSignal(on)
-		ui.Checkbox(f.checked, spec.label)
 		return f
 	}
 	value := text(current)
@@ -659,6 +698,16 @@ func (a *nativeApp) editorControl(r *editorRequest, spec fieldSpec) editorField 
 		value = spec.options[0]
 	}
 	f.text = ui.NewSignal(value)
+	return f
+}
+
+// editorControl makes a field's control.
+func (a *nativeApp) editorControl(r *editorRequest, f editorField) {
+	spec := f.spec
+	if spec.kind == "checkbox" {
+		ui.Checkbox(f.checked, spec.label)
+		return
+	}
 	ui.Column().Style(fieldStyle).Children(func() {
 		ui.Text(spec.label)
 		switch {
@@ -668,11 +717,12 @@ func (a *nativeApp) editorControl(r *editorRequest, spec fieldSpec) editorField 
 			a.referenceSelect(f.text, spec, text(r.values["id"]))
 		case spec.kind == "textarea":
 			ui.TextArea(f.text).Label(spec.label).Style(s.MinHeight(96), s.MaxHeight(220))
+		case spec.suggestions != nil:
+			ui.Combobox(f.text, spec.suggestions()).Label(spec.label)
 		default:
 			ui.TextInput(f.text).Password(spec.kind == "password").Label(spec.label)
 		}
 	})
-	return f
 }
 
 // referenceSelect chooses a record of another collection by its ID, or
@@ -717,7 +767,16 @@ func readEditor(values record, fields []editorField) (record, error) {
 	for key, value := range values {
 		updated[key] = value
 	}
+	protocol := ""
 	for _, f := range fields {
+		if f.spec.key == "protocol" {
+			protocol = f.text.Peek()
+		}
+	}
+	for _, f := range fields {
+		if !f.spec.shown(protocol) {
+			continue
+		}
 		var value any
 		switch {
 		case f.spec.kind == "checkbox":

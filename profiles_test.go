@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestSavedConnectionAndForward(t *testing.T) {
@@ -55,6 +57,42 @@ func TestLibraryHostRoundTrip(t *testing.T) {
 	}
 	if _, _, err := w.editCollection(http.MethodDelete, "hosts", data.Hosts[0].ID, nil); err != nil || len(store.Snapshot().Hosts) != 0 {
 		t.Fatalf("delete failed: %v", err)
+	}
+}
+
+func TestSavedSerialAndLocalHosts(t *testing.T) {
+	store, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &workspace{store: store, ctx: context.Background()}
+	data, err := w.saveCollection("hosts", []byte(`{"protocol":"Serial","address":"COM3","baud":115200}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.saveCollection("hosts", []byte(`{"protocol":"Local","shell":"pwsh.exe","label":"PowerShell"}`)); err != nil {
+		t.Fatal(err)
+	}
+	hosts := store.Snapshot().Hosts
+	serial := sessionOptions{HostID: data.Hosts[0].ID}
+	if err := w.prepareSession(&serial); err != nil || serial.serial.Device != "COM3" || serial.serial.Baud != 115200 {
+		t.Fatalf("serial host: %v %+v", err, serial.serial)
+	}
+	local := sessionOptions{HostID: hosts[1].ID}
+	if err := w.prepareSession(&local); err != nil || local.Protocol != "" || local.Destination != "" || local.localShell != "pwsh.exe" || local.title != "PowerShell" {
+		t.Fatalf("local host: %v %+v", err, local)
+	}
+}
+
+func TestEditorSavesShownFieldsOnly(t *testing.T) {
+	fields := []editorField{
+		{spec: choice("protocol", "Protocol", ProtocolSerial), text: ui.NewSignal(ProtocolSerial)},
+		{spec: forProtocols(field("address", "Address"), ProtocolSSH), text: ui.NewSignal("host.test")},
+		{spec: forProtocols(field("address", "Device"), ProtocolSerial), text: ui.NewSignal("COM3")},
+	}
+	got, err := readEditor(record{}, fields)
+	if err != nil || got["address"] != "COM3" {
+		t.Fatalf("got %v %v", got, err)
 	}
 }
 

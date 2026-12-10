@@ -68,6 +68,17 @@ func (w *workspace) prepareSession(options *sessionOptions) error {
 		if (rule != nil || options.SFTP) && options.Protocol != "ssh" {
 			return fmt.Errorf("file transfers and forwarding require an SSH host")
 		}
+		switch options.Protocol {
+		case "serial":
+			options.Port, options.Baud = 0, int(host.Baud)
+		case "local":
+			// A local session is the one with no protocol and no destination.
+			options.Protocol, options.Address, options.Port = "", "", 0
+			if host.Shell != "" {
+				options.localShell = host.Shell
+			}
+			options.title = host.Title()
+		}
 		if options.Protocol == "ssh" {
 			username, keyID := host.Username, host.KeyID
 			if host.IdentityID != nil {
@@ -174,7 +185,7 @@ func (w *workspace) prepareSession(options *sessionOptions) error {
 			return fmt.Errorf("enter a serial device and baud rate")
 		}
 		options.serial = serialConfig{Device: options.Address, Baud: options.Baud, DataBits: int(settings.Serial.DataBits), StopBits: int(settings.Serial.StopBits), Parity: settings.Serial.Parity, Flow: settings.Serial.Flow}
-		options.latin1 = settings.Serial.Latin1
+		options.latin1 = options.latin1 || settings.Serial.Latin1
 	default:
 		return fmt.Errorf("unknown connection protocol")
 	}

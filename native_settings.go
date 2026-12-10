@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"math"
+	"os/exec"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,6 +32,22 @@ var (
 	baudChoices     = []string{"300", "1200", "2400", "4800", "9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600"}
 	themeModes      = []string{"Dark", "Light", "Match system"}
 )
+
+// localShellChoices are the common shells installed here. The shell box
+// takes any other program typed into it as well.
+func localShellChoices() []string {
+	candidates := []string{"bash", "zsh", "fish", "csh", "tcsh", "ksh", "sh"}
+	if runtime.GOOS == "windows" {
+		candidates = []string{"cmd.exe", "powershell.exe", "pwsh.exe", "wsl.exe"}
+	}
+	var found []string
+	for _, shell := range candidates {
+		if _, err := exec.LookPath(shell); err == nil {
+			found = append(found, shell)
+		}
+	}
+	return found
+}
 
 // settingsState is the state of the Settings window, a window of its own
 // that can be moved away from the terminals it changes.
@@ -253,7 +271,7 @@ func (a *nativeApp) connectionSettings() {
 	settingsHeading("Local terminal")
 	shell := setting(a, func(s Settings) string { return s.LocalShell }, func(s *Settings, p string) { s.LocalShell = p })
 	settingRow("Shell", "The program a local shell runs; empty for the system's.", func() {
-		ui.TextInput(shell).Placeholder("System default").Label("Local shell").Style(s.Width(260))
+		ui.Combobox(shell, localShellChoices()).Placeholder("System default").Label("Local shell").Style(s.Width(260))
 	})
 }
 

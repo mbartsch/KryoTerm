@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -19,7 +20,9 @@ import (
 const (
 	ProtocolSSH       = "Ssh"
 	ProtocolTelnet    = "Telnet"
-	DefaultSSHPort    = 22
+	ProtocolSerial    = "Serial"
+	ProtocolLocal     = "Local"
+	DefaultSSHPort   = 22
 	DefaultTelnetPort = 23
 	MaxSessionLogs    = 500
 )
@@ -64,6 +67,10 @@ type Host struct {
 	IdentityID       *string `json:"identity_id"`
 	JumpID           *string `json:"jump_id"`
 	StartupSnippet   *string `json:"startup_snippet"`
+	// Baud is a Serial host's rate; its Address is the device.
+	Baud uint32 `json:"baud,omitempty"`
+	// Shell is the program a Local host runs; empty for the system's.
+	Shell string `json:"shell,omitempty"`
 }
 
 func (h *Host) UnmarshalJSON(raw []byte) error {
@@ -82,6 +89,9 @@ func (h *Host) UnmarshalJSON(raw []byte) error {
 func (h Host) Title() string {
 	if h.Label != "" {
 		return h.Label
+	}
+	if h.Protocol == ProtocolLocal {
+		return cmp.Or(h.Shell, "Local shell")
 	}
 	return h.Address
 }
