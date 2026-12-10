@@ -176,6 +176,7 @@ type Settings struct {
 	RightClickPaste  bool          `json:"right_click_paste"`
 	SkipCloseConfirm bool          `json:"skip_close_confirm"`
 	LocalShell       string        `json:"local_shell"`
+	ShowGroups       bool          `json:"show_groups"`
 	Serial           SerialOptions `json:"serial"`
 }
 

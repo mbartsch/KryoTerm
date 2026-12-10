@@ -27,8 +27,7 @@ const (
 var homeSorts = []string{sortLastUsed, sortName, sortAddress, sortGroup}
 
 type homeState struct {
-	sort    *ui.Signal[string]
-	grouped *ui.Signal[bool]
+	sort *ui.Signal[string]
 	// used is when each host was connected to in this run; the session
 	// logs give the times before it.
 	used *ui.Signal[map[string]time.Time]
@@ -37,7 +36,7 @@ type homeState struct {
 }
 
 func newHomeState(systems map[string]hostOSRecord) *homeState {
-	return &homeState{sort: ui.NewSignal(sortLastUsed), grouped: ui.NewSignal(false),
+	return &homeState{sort: ui.NewSignal(sortLastUsed),
 		used: ui.NewSignalFunc(map[string]time.Time{}, nil), systems: ui.NewSignalFunc(systems, nil)}
 }
 
@@ -213,7 +212,7 @@ func (a *nativeApp) homeHosts() {
 			})
 			ui.Text("Sort by")
 			ui.Select(h.sort, homeSorts).Label("Sort hosts by").Style(s.Width(140))
-			ui.Checkbox(h.grouped, "Show groups")
+			ui.Checkbox(a.showGroups(), "Show groups")
 			ui.Button("New group").OnClick(a.newGroup)
 			ui.Button("Add host").OnClick(func() { a.editRecord("hosts", nil, -1) })
 		})
@@ -223,7 +222,7 @@ func (a *nativeApp) homeHosts() {
 					data := a.data.Get()
 					last := lastUsed(data, h.used.Get())
 					sorted := sortHosts(data.Hosts, h.sort.Get(), last)
-					grouped := h.grouped.Get()
+					grouped := data.Settings.ShowGroups
 					h.systems.Get()
 					ui.Untrack(func() struct{} {
 						if !grouped {
@@ -232,11 +231,7 @@ func (a *nativeApp) homeHosts() {
 						}
 						names, members := hostGroups(sorted)
 						for _, name := range names {
-							title := name
-							if title == "" {
-								title = "No group"
-							}
-							ui.Text(fmt.Sprintf("%s · %d", title, len(members[name]))).Style(homeGroupTitle).Role(ui.RoleHeading)
+							groupHeading(name, len(members[name]))
 							a.hostCards(members[name], last)
 						}
 						return struct{}{}
@@ -295,6 +290,20 @@ func (a *nativeApp) connectHost(id string) {
 	})
 }
 
+// showGroups is the Show groups setting, which the home screen and the
+// Library share, kept across runs.
+func (a *nativeApp) showGroups() *ui.Signal[bool] {
+	return setting(a, func(s Settings) bool { return s.ShowGroups }, func(s *Settings, on bool) { s.ShowGroups = on })
+}
+
+// groupHeading heads the cards of a group, or of the hosts in none.
+func groupHeading(name string, count int) {
+	if name == "" {
+		name = "No group"
+	}
+	ui.Text(fmt.Sprintf("%s · %d", name, count)).Style(homeGroupTitle).Role(ui.RoleHeading)
+}
+
 // newGroup asks for a group's name and the hosts to put in it.
 func (a *nativeApp) newGroup() {
 	hosts := sortHosts(a.data.Peek().Hosts, sortName, nil)
@@ -332,7 +341,7 @@ func (a *nativeApp) newGroup() {
 		}
 		return func() {
 			a.data.Set(data)
-			a.home.grouped.Set(true)
+			a.saveSettings(func(s *Settings) { s.ShowGroups = true })
 		}, nil
 	})
 }

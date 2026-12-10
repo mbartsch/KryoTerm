@@ -391,12 +391,12 @@ func (a *nativeApp) libraryRecords(key, search string, data Data) {
 		})
 	}
 	list := records(data, key)
-	hosts := make(map[string]Host, len(data.Hosts))
-	for _, host := range data.Hosts {
-		hosts[host.ID] = host
+	if key == "hosts" {
+		a.libraryHosts(list, search, data)
+		return
 	}
 	shown := 0
-	ui.Row().Style(s.When(key == "hosts", homeCards), s.When(key != "hosts", s.Direction(s.Vertical))).Children(func() {
+	ui.Column().Children(func() {
 		for index, r := range list {
 			name := recordName(r)
 			details := recordDetails(r)
@@ -404,21 +404,7 @@ func (a *nativeApp) libraryRecords(key, search string, data Data) {
 				continue
 			}
 			shown++
-			id := text(r["id"])
-			actions := a.recordActions(key, r, index, name, id, list)
-			if host, ok := hosts[id]; ok && key == "hosts" {
-				// A host is a card, as on the home screen: a click connects and
-				// its menu holds the rest.
-				connect := a.libraryAction(actions[0].run)
-				a.hostCard(host, "", connect, func(m *ui.Menu) {
-					for _, action := range actions {
-						m.Item(action.label).OnClick(a.libraryAction(action.run))
-					}
-					m.Separator()
-					a.iconMenu(m, host.ID)
-				})
-				continue
-			}
+			actions := a.recordActions(key, r, index, name, text(r["id"]), list)
 			ui.Row().Style(recordStyle).Children(func() {
 				ui.Column().Style(recordText).Children(func() {
 					ui.Text(name).Style(s.FontWeight(s.Semibold))
@@ -434,6 +420,58 @@ func (a *nativeApp) libraryRecords(key, search string, data Data) {
 	})
 	if shown == 0 {
 		ui.Text("No records").Style(mutedText, s.Padding(8, 0))
+	}
+}
+
+// libraryHosts shows the hosts matching search as cards, as on the home
+// screen: a click connects and a card's menu holds the rest. With Show
+// groups on, the cards are under their groups.
+func (a *nativeApp) libraryHosts(list []record, search string, data Data) {
+	ui.Row().Style(toolbarStyle, s.Padding(8, 0)).Children(func() {
+		ui.Checkbox(a.showGroups(), "Show groups")
+	})
+	byID := make(map[string]Host, len(data.Hosts))
+	for _, host := range data.Hosts {
+		byID[host.ID] = host
+	}
+	var hosts []Host
+	at := map[string]int{}
+	for index, r := range list {
+		host, ok := byID[text(r["id"])]
+		if !ok || !strings.Contains(strings.ToLower(recordName(r)+" "+recordDetails(r)), search) {
+			continue
+		}
+		hosts = append(hosts, host)
+		at[host.ID] = index
+	}
+	if len(hosts) == 0 {
+		ui.Text("No records").Style(mutedText, s.Padding(8, 0))
+		return
+	}
+	cards := func(hosts []Host) {
+		ui.Row().Style(homeCards).Children(func() {
+			for _, host := range hosts {
+				index := at[host.ID]
+				r := list[index]
+				actions := a.recordActions("hosts", r, index, recordName(r), host.ID, list)
+				a.hostCard(host, "", a.libraryAction(actions[0].run), func(m *ui.Menu) {
+					for _, action := range actions {
+						m.Item(action.label).OnClick(a.libraryAction(action.run))
+					}
+					m.Separator()
+					a.iconMenu(m, host.ID)
+				})
+			}
+		})
+	}
+	if !data.Settings.ShowGroups {
+		cards(hosts)
+		return
+	}
+	names, members := hostGroups(hosts)
+	for _, name := range names {
+		groupHeading(name, len(members[name]))
+		cards(members[name])
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -143,12 +144,32 @@ func TestHomeScreen(t *testing.T) {
 			t.Fatalf("%s in group %q", h.Label, h.Group)
 		}
 	}
-	if !a.home.grouped.Peek() || !tt.HasText("Prod · 1") || !tt.HasText("No group · 1") {
+	if !a.data.Peek().Settings.ShowGroups || !tt.HasText("Prod · 1") || !tt.HasText("No group · 1") {
 		t.Fatalf("grouped view: %q", tt.Texts())
 	}
 	if got := order(); !slices.Equal(got, []string{"Alpha", "Zeta", "Mid"}) {
 		t.Fatalf("cards in groups: %v", got)
 	}
+	// Show groups is saved, so a restart keeps it.
+	if !store.Snapshot().Settings.ShowGroups {
+		t.Fatal("Show groups not saved")
+	}
+	// The Library shows the groups too, and turns them off for both.
+	a.update(a.openLibrary)
+	tt.Frame()
+	if n := strings.Count(strings.Join(tt.Texts(), "\n"), "Prod · 1"); n != 2 {
+		t.Fatalf("Library groups: %d headings (texts %q)", n, tt.Texts())
+	}
+	if err := tt.Click("Show groups"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "groups off", func() bool { return !store.Snapshot().Settings.ShowGroups })
+	tt.Frame()
+	if tt.HasText("Prod · 1") {
+		t.Fatalf("groups still shown: %q", tt.Texts())
+	}
+	a.update(func() { a.library.open.Set(false) })
+	tt.Frame()
 	// A group needs a name and a host.
 	click("New group")
 	click("Save")
