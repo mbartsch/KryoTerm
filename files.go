@@ -58,6 +58,7 @@ func (w *workspace) handleFiles(response http.ResponseWriter, request *http.Requ
 	ctx, cancel := context.WithTimeout(request.Context(), 15*time.Minute)
 	defer cancel()
 	answered := false
+	var downloadErr error
 	err = w.withSFTP(ctx, options, func(client *sftpClient) error {
 		switch action {
 		case "list":
@@ -87,7 +88,7 @@ func (w *workspace) handleFiles(response http.ResponseWriter, request *http.Requ
 			response.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(remote)}))
 			response.Header().Set("Content-Length", strconv.FormatUint(entry.Size, 10))
 			answered = true
-			_ = client.Download(remote, response)
+			downloadErr = client.Download(remote, response)
 			return nil
 		case "upload":
 			return client.Upload(remote, request.Body)
@@ -103,6 +104,11 @@ func (w *workspace) handleFiles(response http.ResponseWriter, request *http.Requ
 			return client.Rename(remote, next)
 		}
 	})
+	if downloadErr != nil {
+		// Headers and part of the body are already sent; abort the connection so
+		// the browser marks the download failed instead of keeping a short file.
+		panic(http.ErrAbortHandler)
+	}
 	if answered {
 		return
 	}

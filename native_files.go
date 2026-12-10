@@ -122,7 +122,7 @@ func (v *filesView) download(name string) {
 	win := v.a.win
 	c := ui.Current()
 	go func() {
-		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: win, Title: "Download " + name, DefaultPath: name})
+		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: win, Title: "Download " + name, DefaultPath: filepath.Base(strings.ReplaceAll(name, "\\", "/"))})
 		if err != nil || path == "" {
 			if err != nil {
 				c.Post(func() { v.status.Set(err.Error()) })
