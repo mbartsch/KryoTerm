@@ -271,7 +271,7 @@ func (a *nativeApp) connectionSettings() {
 	settingsHeading("Local terminal")
 	shell := setting(a, func(s Settings) string { return s.LocalShell }, func(s *Settings, p string) { s.LocalShell = p })
 	settingRow("Shell", "The program a local shell runs; empty for the system's.", func() {
-		ui.Combobox(shell, localShellChoices()).Placeholder("System default").Label("Local shell").Style(s.Width(260))
+		suggestInput(shell, localShellChoices()).Placeholder("System default").Label("Local shell").Style(s.Width(260))
 	})
 }
 

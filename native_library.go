@@ -25,7 +25,7 @@ type fieldSpec struct {
 	key, label, kind string
 	options          []string
 	fallback         any
-	suggestions      func() []string
+	suggestions      func(Data) []string
 	protocols        []string
 }
 
@@ -37,7 +37,7 @@ func forProtocols(spec fieldSpec, protocols ...string) fieldSpec {
 
 // suggest offers values in a field that takes any value, listed each time
 // the editor opens, so a device plugged in later shows.
-func suggest(spec fieldSpec, suggestions func() []string) fieldSpec {
+func suggest(spec fieldSpec, suggestions func(Data) []string) fieldSpec {
 	spec.suggestions = suggestions
 	return spec
 }
@@ -66,17 +66,17 @@ var libraryCollections = []collectionSpec{
 	{"hosts", "Hosts", []fieldSpec{
 		field("label", "Label"), choice("protocol", "Protocol", ProtocolSSH, ProtocolTelnet, ProtocolSerial, ProtocolLocal),
 		forProtocols(field("address", "Address"), ProtocolSSH, ProtocolTelnet),
-		forProtocols(suggest(field("address", "Device"), serialDevices), ProtocolSerial),
-		forProtocols(suggest(fieldOf("baud", "Baud rate (blank for the Serial settings’)", "number", nil), func() []string { return baudChoices }), ProtocolSerial),
-		forProtocols(suggest(field("shell", "Shell (blank for the system’s)"), localShellChoices), ProtocolLocal),
+		forProtocols(suggest(field("address", "Device"), func(Data) []string { return serialDevices() }), ProtocolSerial),
+		forProtocols(suggest(fieldOf("baud", "Baud rate (blank for the Serial settings’)", "number", nil), func(Data) []string { return baudChoices }), ProtocolSerial),
+		forProtocols(suggest(field("shell", "Shell (blank for the system’s)"), func(Data) []string { return localShellChoices() }), ProtocolLocal),
 		forProtocols(fieldOf("port", "Port", "number", 22), ProtocolSSH, ProtocolTelnet),
 		forProtocols(field("username", "Username"), ProtocolSSH, ProtocolTelnet),
-		field("group", "Group"), field("tags", "Tags"),
+		suggest(field("group", "Group"), Data.Groups), field("tags", "Tags"),
 		forProtocols(fieldOf("key_id", "Key", "@keys", nil), ProtocolSSH),
 		forProtocols(fieldOf("identity_id", "Identity", "@identities", nil), ProtocolSSH),
 		forProtocols(fieldOf("jump_id", "Jump host", "@hosts", nil), ProtocolSSH),
 		forProtocols(fieldOf("startup_snippet", "Startup snippet", "@snippets", nil), ProtocolSSH),
-		suggest(field("term_type", "Terminal type"), func() []string { return termTypeChoices }), fieldOf("latin1", "Latin-1", "checkbox", nil),
+		suggest(field("term_type", "Terminal type"), func(Data) []string { return termTypeChoices }), fieldOf("latin1", "Latin-1", "checkbox", nil),
 		fieldOf("skip_close_confirm", "Skip close confirmation", "checkbox", nil),
 	}},
 	{"identities", "Identities", []fieldSpec{
@@ -718,7 +718,7 @@ func (a *nativeApp) editorControl(r *editorRequest, f editorField) {
 		case spec.kind == "textarea":
 			ui.TextArea(f.text).Label(spec.label).Style(s.MinHeight(96), s.MaxHeight(220))
 		case spec.suggestions != nil:
-			ui.Combobox(f.text, spec.suggestions()).Label(spec.label)
+			suggestInput(f.text, spec.suggestions(a.data.Peek())).Label(spec.label)
 		default:
 			ui.TextInput(f.text).Password(spec.kind == "password").Label(spec.label)
 		}
@@ -758,6 +758,41 @@ func (a *nativeApp) referenceSelect(selected *ui.Signal[string], spec fieldSpec,
 				s.Checked(s.TextColor(s.Palette.Accent))).Children(func() { ui.Text(o.name) })
 		}
 	})
+}
+
+// suggestInput is a text field that keeps whatever is typed, listing
+// options below it: all of them on a click or Down, those containing what
+// is typed as the user types. ui.Combobox would put its last choice back
+// over a value typed that is not an option.
+func suggestInput(value *ui.Signal[string], options []string) *ui.TextInputElement {
+	cb := ui.ComboboxBase(value)
+	cb.Input.Style(s.Padding(5, 10), s.Radius(6), s.Background(s.Palette.Surface), s.BorderWidth(1),
+		s.BorderColor(s.Palette.Border), s.MinHeight(30), s.Focused(s.BorderColor(s.Palette.Accent)))
+	cb.Popup(func(panel ui.Element) {
+		panel.Style(s.Padding(4), s.Radius(8), s.Background(s.Palette.Surface), s.BorderWidth(1),
+			s.BorderColor(s.Palette.Border), s.MaxHeight(280), s.Overflow(s.Scroll))
+		ui.For(func() []string { return matchingOptions(options, cb.Filter()) }, func(o string) string { return o }, func(o string) {
+			cb.Item(o).Label(o).Style(s.Padding(5, 10), s.Radius(5), s.Checked(s.Background(s.Palette.SurfaceHover))).
+				Children(func() { ui.Text(o) })
+		})
+	})
+	return cb.Input
+}
+
+// matchingOptions returns the options containing typed, ignoring case, or
+// all of them when nothing is typed.
+func matchingOptions(options []string, typed string) []string {
+	typed = strings.ToLower(strings.TrimSpace(typed))
+	if typed == "" {
+		return options
+	}
+	var found []string
+	for _, o := range options {
+		if strings.Contains(strings.ToLower(o), typed) {
+			found = append(found, o)
+		}
+	}
+	return found
 }
 
 // readEditor returns the record with the editor's values, converted as the

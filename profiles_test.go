@@ -109,3 +109,35 @@ func TestGenerateEd25519Key(t *testing.T) {
 		t.Fatalf("unexpected public key type")
 	}
 }
+
+// TestSuggestInput checks the group field: a click lists every group,
+// choosing one sets it, and a new group typed stays as the field is left.
+func TestSuggestInput(t *testing.T) {
+	group := ui.NewSignal("")
+	tt := ui.NewTester(func() {
+		ui.Column().Children(func() {
+			suggestInput(group, []string{"Prod", "Staging", "Lab"}).Label("Group")
+			ui.Button("Elsewhere")
+		})
+	}, 400, 400)
+	tt.Click("Group")
+	if !tt.HasText("Prod") || !tt.HasText("Lab") {
+		t.Fatalf("a click shows %q", tt.Texts())
+	}
+	tt.Click("Staging")
+	if group.Peek() != "Staging" {
+		t.Fatalf("chose %q", group.Peek())
+	}
+	tt.Focus("Group")
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("pro")
+	if !tt.HasText("Prod") || tt.HasText("Lab") {
+		t.Fatalf("typing pro shows %q", tt.Texts())
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("Customers")
+	tt.Click("Elsewhere")
+	if group.Peek() != "Customers" {
+		t.Fatalf("a new group typed became %q", group.Peek())
+	}
+}
