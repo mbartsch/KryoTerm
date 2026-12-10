@@ -509,10 +509,12 @@ func (a *nativeApp) rememberSkipClose(t *tab) error {
 	var data Data
 	var err error
 	if hostID != "" {
-		host, ok := a.w.store.Host(hostID)
-		if !ok {
+		hosts := a.w.snapshot().Hosts // no store after a load error: no hosts
+		i := slices.IndexFunc(hosts, func(h Host) bool { return h.ID == hostID })
+		if i < 0 {
 			return fmt.Errorf("saved host not found")
 		}
+		host := hosts[i]
 		host.SkipCloseConfirm = true
 		raw, _ := json.Marshal(host)
 		data, err = a.w.saveCollection("hosts", raw)

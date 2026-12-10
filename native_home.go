@@ -197,7 +197,7 @@ func (a *nativeApp) homeEmpty() {
 		ui.Text("Open a session").Style(titleStyle)
 		ui.Text("Start a local shell or connect to an SSH host.").Style(mutedText)
 		ui.Row().Style(s.Gap(8), s.Padding(8, 0, 0, 0)).Children(func() {
-			ui.Button("Add host").OnClick(func() { a.editRecord("hosts", nil, -1) })
+			ui.Button("Add host").OnClick(func() { a.editRecord("hosts", nil) })
 		})
 	})
 }
@@ -214,7 +214,7 @@ func (a *nativeApp) homeHosts() {
 			ui.Select(h.sort, homeSorts).Label("Sort hosts by").Style(s.Width(140))
 			ui.Checkbox(a.showGroups(), "Show groups")
 			ui.Button("New group").OnClick(a.newGroup)
-			ui.Button("Add host").OnClick(func() { a.editRecord("hosts", nil, -1) })
+			ui.Button("Add host").OnClick(func() { a.editRecord("hosts", nil) })
 		})
 		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
 			ui.Column().Style(s.Gap(10), s.Padding(2)).Children(func() {

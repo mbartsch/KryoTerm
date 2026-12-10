@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -32,7 +33,7 @@ func TestTermiusImportRelationships(t *testing.T) {
 		"tags":[{"local_id":2,"label":"production"}],
 		"snippets":[{"local_id":3,"label":"Working directory","script":"pwd","package":{"local_id":1}}],
 		"snippets_packages":[{"local_id":1,"label":"Utilities"}],
-		"pf_rules":[{"label":"Loopback","host":{"local_id":1},"pf_type":"Dynamic Rule","local_port":1080}],
+		"pf_rules":[{"label":"Loopback","host":{"local_id":1},"pf_type":"Dynamic Rule","local_port":1080},{"label":"Web","host":{"local_id":1},"pf_type":"Local Rule","local_port":8080}],
 		"known_hosts":[{"hostnames":"primary.test,[legacy.test]:23,*.test,|obfuscated","key":` + termTestJSON(encoded+" comment") + `}]
 	}`
 	if err := os.WriteFile(path, []byte(fixture), 0o600); err != nil {
@@ -42,7 +43,7 @@ func TestTermiusImportRelationships(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if imported, err := importTermius(store, path, false); err != nil || imported != 7 {
+	if imported, err := importTermius(store, path, false); err != nil || imported != 8 {
 		t.Fatalf("imported %d records: %v", imported, err)
 	}
 	state := store.Snapshot()
@@ -50,7 +51,8 @@ func TestTermiusImportRelationships(t *testing.T) {
 	if host.Address != "primary.test" || host.Port != 2222 || host.Group != "Production / EU" || host.Tags != "production" ||
 		host.IdentityID == nil || *host.IdentityID != state.Identities[0].ID ||
 		host.StartupSnippet == nil || *host.StartupSnippet != state.Snippets[0].ID ||
-		state.Snippets[0].Package != "Utilities" || state.Rules[0].Kind != "Dynamic" || state.Rules[0].HostID != host.ID {
+		state.Snippets[0].Package != "Utilities" || state.Rules[0].Kind != "Dynamic" || state.Rules[0].HostID != host.ID ||
+		len(state.Rules) != 2 || state.Rules[1].DestHost != "localhost" {
 		t.Fatal("imported relationships differ")
 	}
 	if legacy.Protocol != ProtocolTelnet || legacy.Port != 23 || !legacy.Latin1 || legacy.Username != "console" {
@@ -207,7 +209,14 @@ func TestTermiusIndexedDBLogImport(t *testing.T) {
 	header := binary.LittleEndian.AppendUint32(nil, termiusMaskedCRC([]byte{1}, batch))
 	header = binary.LittleEndian.AppendUint16(header, uint16(len(batch)))
 	header = append(header, 1)
-	if err := os.WriteFile(path, append(header, batch...), 0o600); err != nil {
+	// A torn record after the batch, and a table still being written, are
+	// what a running Termius leaves; the import keeps the batch.
+	torn := append(append(header, batch...), append(slices.Clone(header), batch[:len(batch)-1]...)...)
+	torn[len(header)+len(batch)+4] = byte(len(batch) - 1)
+	if err := os.WriteFile(path, torn, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "000011.ldb"), []byte("partial"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	store, err := OpenStore(t.TempDir())

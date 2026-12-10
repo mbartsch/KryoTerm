@@ -105,7 +105,7 @@ func (a *nativeApp) closeSettings() {
 // saveSettings saves the settings as edit changes them, which shows them in
 // the open terminals; it reports whether they were saved.
 func (a *nativeApp) saveSettings(edit func(*Settings)) bool {
-	settings := a.data.Peek().Settings
+	settings := a.w.snapshot().Settings // with what another window saved
 	edit(&settings)
 	if err := a.saveLibrary("settings", settings); err != nil {
 		a.settings.problem.Set("The settings could not be saved: " + err.Error())

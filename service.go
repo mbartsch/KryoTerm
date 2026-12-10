@@ -180,6 +180,9 @@ func (w *workspace) editCollection(method, collection, id string, body []byte) (
 	}
 	decode := func(dst any) error { return decodeJSON(body, dst) }
 	err = w.store.Update(func(data *Data) error {
+		if method == http.MethodDelete {
+			data.dropReferences(id)
+		}
 		switch collection {
 		case "hosts":
 			return saveRecord(method, id, decode, &data.Hosts, func(v *Host) *string { return &v.ID })

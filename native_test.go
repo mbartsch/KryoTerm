@@ -398,3 +398,52 @@ func TestTerminalRightClick(t *testing.T) {
 		t.Error("new libraries should copy on select and paste on right click")
 	}
 }
+
+func TestLibraryKnownHostsByValue(t *testing.T) {
+	store, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	w := &workspace{ctx: ctx, sessions: make(map[string]*session), store: store}
+	if _, err := w.saveCollection("known_hosts", []byte(`[{"host":"a.test","port":22,"key":"ssh-ed25519 A"},{"host":"b.test","port":22,"key":"ssh-ed25519 B"}]`)); err != nil {
+		t.Fatal(err)
+	}
+	a := newNativeApp(w, errNoTerminal)
+	a.data.Set(w.snapshot())
+	action := func(r record, label string) func() error {
+		for _, act := range a.recordActions("known_hosts", r, text(r["host"]), "") {
+			if act.label == label {
+				return act.run
+			}
+		}
+		t.Fatalf("no %s action", label)
+		return nil
+	}
+	shown := records(w.snapshot(), "known_hosts")
+	// B is opened for editing and A deleted while the views are stale.
+	if err := action(shown[1], "Edit")(); err != nil {
+		t.Fatal(err)
+	}
+	editor := a.editing.Peek()
+	if err := action(shown[0], "Delete")(); err != nil {
+		t.Fatal(err)
+	}
+	a.confirming.Peek().onOK()
+	// A key added meanwhile survives.
+	if err := store.Update(func(data *Data) error {
+		data.KnownHosts = append(data.KnownHosts, KnownHost{Host: "c.test", Port: 22, Key: "ssh-ed25519 C"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	edited := record{"host": "b.test", "port": float64(2222), "key": "ssh-ed25519 B"}
+	if _, err := editor.submit(edited); err != nil {
+		t.Fatal(err)
+	}
+	got := store.Snapshot().KnownHosts
+	if len(got) != 2 || got[0].Host != "b.test" || got[0].Port != 2222 || got[1].Host != "c.test" {
+		t.Fatalf("known hosts %+v", got)
+	}
+}

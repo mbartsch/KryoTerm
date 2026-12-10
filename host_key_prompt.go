@@ -2,10 +2,10 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -221,27 +221,31 @@ func keysForProblem(problem hostKeyProblem, keys []scannedHostKey) ([]scannedHos
 // trustHostKeys saves keys for a host in KryoTerm's known hosts. replace
 // first removes the keys saved for that host and port.
 func (w *workspace) trustHostKeys(host string, port uint16, keys []scannedHostKey, replace bool) (Data, error) {
-	known := []KnownHost{}
-	for _, key := range w.snapshot().KnownHosts {
-		if !replace || !sameKnownHost(key, host, port) {
-			known = append(known, key)
-		}
+	if err := w.requireStore(); err != nil {
+		return Data{}, err
 	}
-	for _, key := range keys {
-		entry := KnownHost{Host: host, Port: port, Key: key.Key}
-		duplicate := false
-		for _, existing := range known {
-			if sameKnownHost(existing, host, port) && existing.Key == entry.Key {
-				duplicate = true
+	// Read and write in one Update, so that two prompts accepted at once
+	// both keep their keys.
+	err := w.store.Update(func(data *Data) error {
+		known := []KnownHost{}
+		for _, key := range data.KnownHosts {
+			if !replace || !sameKnownHost(key, host, port) {
+				known = append(known, key)
 			}
 		}
-		if !duplicate {
-			known = append(known, entry)
+		for _, key := range keys {
+			entry := KnownHost{Host: host, Port: port, Key: key.Key}
+			if !slices.ContainsFunc(known, func(existing KnownHost) bool {
+				return sameKnownHost(existing, host, port) && existing.Key == entry.Key
+			}) {
+				known = append(known, entry)
+			}
 		}
-	}
-	raw, err := json.Marshal(known)
+		data.KnownHosts = known
+		return nil
+	})
 	if err != nil {
 		return Data{}, err
 	}
-	return w.saveCollection("known_hosts", raw)
+	return w.store.Snapshot(), nil
 }

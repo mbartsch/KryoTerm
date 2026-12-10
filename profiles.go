@@ -8,8 +8,10 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 func sshDestination(username, address string) string {
@@ -192,6 +194,18 @@ func (w *workspace) prepareSession(options *sessionOptions) error {
 	return nil
 }
 
+// removeStaleKnownHostsFiles removes the host files of sessions that never
+// cleaned up, as after a crash. A day old, no running session reads one:
+// ssh reads it only when it connects.
+func removeStaleKnownHostsFiles() {
+	paths, _ := filepath.Glob(filepath.Join(os.TempDir(), "kryoterm-known-hosts-*"))
+	for _, path := range paths {
+		if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() && time.Since(info.ModTime()) > 24*time.Hour {
+			_ = os.Remove(path)
+		}
+	}
+}
+
 func knownHostsFile(keys []KnownHost) (string, func(), error) {
 	file, err := os.CreateTemp("", "kryoterm-known-hosts-*")
 	if err != nil {
@@ -256,23 +270,7 @@ func runAskpass() bool {
 	if len(os.Args) != 2 {
 		os.Exit(1)
 	}
-	originalPrompt := strings.TrimSpace(os.Args[1])
-	prompt := strings.ToLower(originalPrompt)
-	var ids []string
-	keyPath := os.Getenv("KRYOTERM_ASKPASS_KEY_PATH")
-	destination := strings.ToLower(os.Getenv("KRYOTERM_ASKPASS_DESTINATION"))
-	user, address, explicitUser := strings.Cut(destination, "@")
-	if !explicitUser {
-		address = user
-	}
-	askedFor, passwordPrompt := strings.CutSuffix(prompt, "'s password:")
-	askedUser, askedHost, hasUser := strings.Cut(askedFor, "@")
-	if keyPath != "" && strings.HasPrefix(originalPrompt, "Enter passphrase for key '") &&
-		strings.HasSuffix(originalPrompt, "'"+keyPath+"':") {
-		ids = []string{key}
-	} else if passwordPrompt && hasUser && askedHost == strings.Trim(address, "[]") && (!explicitUser || askedUser == user) {
-		ids = []string{host, identity}
-	}
+	ids := askpassIDs(os.Args[1], os.Getenv("KRYOTERM_ASKPASS_DESTINATION"), os.Getenv("KRYOTERM_ASKPASS_KEY_PATH"), host, identity, key)
 	for _, id := range ids {
 		if id != "" {
 			if secret, err := getCredential(id); err == nil && secret != "" {
@@ -283,6 +281,28 @@ func runAskpass() bool {
 	}
 	os.Exit(1)
 	return true
+}
+
+// askpassIDs are the saved credentials that may answer an ssh prompt for
+// destination: the key's passphrase for its own key file, or the host's or
+// identity's password for that very user and host. Others get none.
+func askpassIDs(prompt, destination, keyPath, host, identity, key string) []string {
+	originalPrompt := strings.TrimSpace(prompt)
+	lowered := strings.ToLower(originalPrompt)
+	user, address, explicitUser := strings.Cut(strings.ToLower(destination), "@")
+	if !explicitUser {
+		address = user
+	}
+	askedFor, passwordPrompt := strings.CutSuffix(lowered, "'s password:")
+	askedUser, askedHost, hasUser := strings.Cut(askedFor, "@")
+	if keyPath != "" && strings.HasPrefix(originalPrompt, "Enter passphrase for key '") &&
+		strings.HasSuffix(originalPrompt, "'"+keyPath+"':") {
+		return []string{key}
+	}
+	if passwordPrompt && hasUser && askedHost == strings.Trim(address, "[]") && (!explicitUser || askedUser == user) {
+		return []string{host, identity}
+	}
+	return nil
 }
 func (w *workspace) jumpChain(origin, id string) (string, error) {
 	visited := map[string]bool{origin: true}

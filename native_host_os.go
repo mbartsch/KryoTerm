@@ -76,9 +76,9 @@ func (a *nativeApp) hostMenu(host Host) func(m *ui.Menu) {
 	return func(m *ui.Menu) {
 		m.Item("Connect").OnClick(func() { a.connectHost(host.ID) })
 		m.Item("Edit host").OnClick(func() {
-			for index, r := range records(a.data.Peek(), "hosts") {
+			for _, r := range records(a.data.Peek(), "hosts") {
 				if text(r["id"]) == host.ID {
-					a.editRecord("hosts", r, index)
+					a.editRecord("hosts", r)
 				}
 			}
 		})

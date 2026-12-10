@@ -134,11 +134,18 @@ type record = map[string]any
 
 // records returns a collection's records as JSON objects.
 func records(data Data, key string) []record {
-	raw, _ := json.Marshal(data)
-	var all map[string]json.RawMessage
-	_ = json.Unmarshal(raw, &all)
+	collections := map[string]any{
+		"hosts": data.Hosts, "identities": data.Identities, "keys": data.Keys, "snippets": data.Snippets,
+		"rules": data.Rules, "known_hosts": data.KnownHosts, "logs": data.Logs,
+	}
+	collection, ok := collections[key]
+	if !ok {
+		return nil
+	}
+	// Only this collection: the logs can be long, and this runs per redraw.
+	raw, _ := json.Marshal(collection)
 	var list []record
-	_ = json.Unmarshal(all[key], &list)
+	_ = json.Unmarshal(raw, &list)
 	return list
 }
 
@@ -260,15 +267,21 @@ func (a *nativeApp) libraryAction(action func() error) func() {
 	}
 }
 
-func (a *nativeApp) editRecord(key string, values record, index int) {
+// editRecord edits values, a record of the collection key, or adds one
+// when values is nil.
+func (a *nativeApp) editRecord(key string, values record) {
 	spec := collectionByKey(key)
 	a.openEditor(spec.title, spec.fields, values, func(value record) (func(), error) {
 		if key == "known_hosts" {
+			// Known hosts have no id: find the entry in the saved list, which may
+			// have changed since the editor opened.
 			hosts := records(a.w.snapshot(), "known_hosts")
-			if index < 0 {
+			if values == nil {
 				hosts = append(hosts, value)
-			} else if index < len(hosts) {
-				hosts[index] = value
+			} else if i := slices.IndexFunc(hosts, func(r record) bool { return sameKnownHostRecord(r, values) }); i >= 0 {
+				hosts[i] = value
+			} else {
+				return nil, fmt.Errorf("This known host was removed meanwhile")
 			}
 			return a.saveData(key, hosts)
 		}
@@ -310,7 +323,7 @@ func (a *nativeApp) libraryDialog() {
 				k := collectionByTitle(l.collection.Get()).key
 				return k != "imports" && k != "logs" && k != "settings"
 			}, func() {
-				ui.Button("Add").OnClick(func() { a.editRecord(collectionByTitle(l.collection.Peek()).key, nil, -1) })
+				ui.Button("Add").OnClick(func() { a.editRecord(collectionByTitle(l.collection.Peek()).key, nil) })
 			})
 		})
 		ui.Show(func() bool { return l.message.Get() != "" }, func() {
@@ -397,14 +410,14 @@ func (a *nativeApp) libraryRecords(key, search string, data Data) {
 	}
 	shown := 0
 	ui.Column().Children(func() {
-		for index, r := range list {
+		for _, r := range list {
 			name := recordName(r)
 			details := recordDetails(r)
 			if !strings.Contains(strings.ToLower(name+" "+details), search) {
 				continue
 			}
 			shown++
-			actions := a.recordActions(key, r, index, name, text(r["id"]), list)
+			actions := a.recordActions(key, r, name, text(r["id"]))
 			ui.Row().Style(recordStyle).Children(func() {
 				ui.Column().Style(recordText).Children(func() {
 					ui.Text(name).Style(s.FontWeight(s.Semibold))
@@ -435,14 +448,14 @@ func (a *nativeApp) libraryHosts(list []record, search string, data Data) {
 		byID[host.ID] = host
 	}
 	var hosts []Host
-	at := map[string]int{}
-	for index, r := range list {
+	recordOf := map[string]record{}
+	for _, r := range list {
 		host, ok := byID[text(r["id"])]
 		if !ok || !strings.Contains(strings.ToLower(recordName(r)+" "+recordDetails(r)), search) {
 			continue
 		}
 		hosts = append(hosts, host)
-		at[host.ID] = index
+		recordOf[host.ID] = r
 	}
 	if len(hosts) == 0 {
 		ui.Text("No records").Style(mutedText, s.Padding(8, 0))
@@ -451,9 +464,8 @@ func (a *nativeApp) libraryHosts(list []record, search string, data Data) {
 	cards := func(hosts []Host) {
 		ui.Row().Style(homeCards).Children(func() {
 			for _, host := range hosts {
-				index := at[host.ID]
-				r := list[index]
-				actions := a.recordActions("hosts", r, index, recordName(r), host.ID, list)
+				r := recordOf[host.ID]
+				actions := a.recordActions("hosts", r, recordName(r), host.ID)
 				a.hostCard(host, "", a.libraryAction(actions[0].run), func(m *ui.Menu) {
 					for _, action := range actions {
 						m.Item(action.label).OnClick(a.libraryAction(action.run))
@@ -483,7 +495,7 @@ type recordAction struct {
 }
 
 // recordActions are the actions on record r of the collection key.
-func (a *nativeApp) recordActions(key string, r record, index int, name, id string, list []record) []recordAction {
+func (a *nativeApp) recordActions(key string, r record, name, id string) []recordAction {
 	var actions []recordAction
 	button := func(label string, action func() error) {
 		actions = append(actions, recordAction{label, action})
@@ -574,19 +586,14 @@ func (a *nativeApp) recordActions(key string, r record, index int, name, id stri
 	}
 	if key != "logs" {
 		button("Edit", func() error {
-			a.editRecord(key, r, index)
+			a.editRecord(key, r)
 			return nil
 		})
 	}
 	button("Delete", func() error {
 		a.ask(&confirmRequest{title: "Delete " + name + "?", ok: "Delete", destructive: true, onOK: a.libraryAction(func() error {
 			if key == "known_hosts" {
-				kept := make([]record, 0, len(list))
-				for n, other := range list {
-					if n != index {
-						kept = append(kept, other)
-					}
-				}
+				kept := slices.DeleteFunc(records(a.w.snapshot(), key), func(other record) bool { return sameKnownHostRecord(other, r) })
 				return a.saveLibrary(key, kept)
 			}
 			data, err := a.w.deleteRecord(key, id)
@@ -941,4 +948,9 @@ func readSmallFile(path string, limit int64) (string, error) {
 	}
 	contents, err := os.ReadFile(path)
 	return string(contents), err
+}
+
+// sameKnownHostRecord reports whether two known host records are the same entry.
+func sameKnownHostRecord(a, b record) bool {
+	return text(a["host"]) == text(b["host"]) && text(a["port"]) == text(b["port"]) && text(a["key"]) == text(b["key"])
 }

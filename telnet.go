@@ -151,16 +151,19 @@ func appendTelnetEscaped(dst, input []byte) []byte {
 	return dst
 }
 
-func telnetLines(input []byte) []byte {
+// telnetLines sends each line end of input as CRLF. afterCR is whether the
+// input before this ended in CR, so a CRLF split between writes stays one.
+func telnetLines(input []byte, afterCR *bool) []byte {
 	output := make([]byte, 0, len(input))
-	for i, b := range input {
+	for _, b := range input {
 		switch {
-		case b == '\n' && i > 0 && input[i-1] == '\r':
+		case b == '\n' && *afterCR:
 		case b == '\r' || b == '\n':
 			output = append(output, '\r', '\n')
 		default:
 			output = append(output, b)
 		}
+		*afterCR = b == '\r'
 	}
 	return output
 }
@@ -180,6 +183,8 @@ type telnetConnection struct {
 	mu     sync.Mutex
 	proto  telnetProtocol
 	secret string
+	// afterCR is whether the last input written ended in CR.
+	afterCR bool
 }
 
 func openTelnet(ctx context.Context, address string, output io.Writer) (io.WriteCloser, func() error, error) {
@@ -235,7 +240,7 @@ func (t *telnetConnection) writeWire(data []byte) error {
 func (t *telnetConnection) Write(input []byte) (int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	lines := telnetLines(input)
+	lines := telnetLines(input, &t.afterCR)
 	if err := t.writeWire(appendTelnetEscaped(nil, lines)); err != nil {
 		return 0, err
 	}
@@ -283,7 +288,7 @@ func (t *telnetConnection) receive(input []byte) error {
 	if len(output) != 0 {
 		// The existing client only checks the first display message.
 		if t.secret != "" && bytes.Contains(output, []byte("Password:")) {
-			reply = appendTelnetEscaped(reply, telnetLines([]byte(t.secret+"\n")))
+			reply = appendTelnetEscaped(reply, telnetLines([]byte(t.secret+"\n"), new(bool)))
 		}
 		t.secret = ""
 		if _, err := t.output.Write(output); err != nil {

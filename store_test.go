@@ -201,3 +201,59 @@ func TestMoveLegacyStoreDir(t *testing.T) {
 		t.Fatalf("legacy folder touched after the move: %v", err)
 	}
 }
+
+func TestStoreKeepsAnotherProcessSave(t *testing.T) {
+	dir := t.TempDir()
+	first, err := OpenStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := OpenStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Update(func(data *Data) error {
+		data.Hosts = append(data.Hosts, Host{ID: "a", Label: "A", Address: "a.example", Protocol: ProtocolSSH, Port: 22})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := second.Snapshot().Hosts; len(got) != 1 {
+		t.Fatalf("the other window does not show the saved host: %+v", got)
+	}
+	if err := second.AddLog(LogEntry{Title: "B"}); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := OpenStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := reopened.Snapshot(); len(got.Hosts) != 1 || len(got.Logs) != 1 {
+		t.Fatalf("hosts %d, logs %d: one window's save was lost", len(got.Hosts), len(got.Logs))
+	}
+}
+
+func TestDropReferences(t *testing.T) {
+	gone, kept := "gone", "kept"
+	data := Data{
+		Hosts:      []Host{{ID: "h", KeyID: &gone, IdentityID: &gone, JumpID: &kept}},
+		Identities: []Identity{{ID: "i", KeyID: &gone}},
+		Rules:      []Rule{{ID: "r1", HostID: gone}, {ID: "r2", HostID: kept}},
+	}
+	data.dropReferences(gone)
+	h := data.Hosts[0]
+	if h.KeyID != nil || h.IdentityID != nil || h.JumpID == nil || data.Identities[0].KeyID != nil ||
+		len(data.Rules) != 1 || data.Rules[0].ID != "r2" {
+		t.Fatalf("references left: %+v", data)
+	}
+}
+
+func TestParseSSHConfigInlineComments(t *testing.T) {
+	hosts := ParseSSHConfig("Host lab # test box\n\tHostName lab.example.com # prod\n\tUser bob\t# me\n\tPort 2222 # ssh\nHost two\n\tUser \"ops #2\" # quoted\n")
+	if len(hosts) != 2 || hosts[1].Username != "ops #2" {
+		t.Fatalf("hosts %+v", hosts)
+	}
+	if h := hosts[0]; h.Label != "lab" || h.Address != "lab.example.com" || h.Username != "bob" || h.Port != 2222 {
+		t.Fatalf("host %+v", h)
+	}
+}

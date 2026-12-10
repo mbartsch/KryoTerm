@@ -459,7 +459,9 @@ func (work *termiusImport) importRules() {
 			rule.BindAddress = bind
 		}
 		if rule.Kind != "Dynamic" {
-			rule.DestHost = record.text("hostname")
+			if destination := record.text("hostname"); destination != "" {
+				rule.DestHost = destination
+			}
 			rule.DestPort = record.port("remote_port", rule.DestPort)
 		}
 		if !slices.ContainsFunc(work.data.Rules, func(existing Rule) bool {

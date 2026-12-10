@@ -75,6 +75,13 @@ func TestPuttyImport(t *testing.T) {
 	if data.Settings.Serial.Path != "COM10" || data.Settings.Serial.Baud != 19200 {
 		t.Fatalf("serial fields were not preserved")
 	}
+	// A later import keeps the serial port the user set.
+	if _, err := importPuttySessions(saved, []puttySession{makeSession("Serial2", "SerialLine=COM3\nProtocol=serial")}); err != nil {
+		t.Fatal(err)
+	}
+	if got := saved.Snapshot().Settings.Serial.Path; got != "COM10" {
+		t.Fatalf("serial port replaced with %q", got)
+	}
 	for input, want := range map[string]string{"caf%C3%A9": "café", "caf%E9": "café", "%ZZ+%20": "%ZZ+ "} {
 		if got := decodePuttyName(input); got != want {
 			t.Errorf("decodePuttyName(%q) = %q, want %q", input, got, want)
@@ -120,6 +127,11 @@ func TestPuttyKeyConversion(t *testing.T) {
 			tampered := bytes.Replace(raw, []byte("synthetic-key"), []byte("changed"), 1)
 			if _, err := decodePuttyKey(tampered); err == nil {
 				t.Fatal("tampered PPK was accepted")
+			}
+			// An encrypted .ppk is refused, not saved as a key OpenSSH cannot read.
+			locked := bytes.Replace(raw, []byte("Encryption: none"), []byte("Encryption: aes256-cbc"), 1)
+			if _, err := decodePuttyKey(locked); err == nil {
+				t.Fatal("encrypted PPK was accepted")
 			}
 		})
 	}

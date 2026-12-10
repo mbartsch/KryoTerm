@@ -10,6 +10,12 @@ import (
 	"strings"
 )
 
+// sshPathOption writes path for an ssh option value, which expands % tokens
+// and $ variables and takes \ as an escape.
+func sshPathOption(path string) string {
+	return strings.NewReplacer("\\", "/", "%", "%%", "$", "\\$").Replace(path)
+}
+
 // recoverHostKey uses the SSH client when ssh-keyscan cannot fetch a key.
 // The probe has no credentials, user configuration, or remote session.
 // Its temporary host file only supplies a candidate for user approval.
@@ -19,7 +25,7 @@ func recoverHostKey(ctx context.Context, host string, port uint16) []scannedHost
 		return nil
 	}
 	defer cleanup()
-	pathOption := strings.NewReplacer("\\", "/", "%", "%%", "$", "\\$").Replace(path)
+	pathOption := sshPathOption(path)
 	args := []string{"-F", "none", "-N", "-T", "-p", strconv.Itoa(int(port)),
 		"-o", "ConnectTimeout=3", "-o", "BatchMode=yes",
 		"-o", "PreferredAuthentications=none", "-o", "PubkeyAuthentication=no",

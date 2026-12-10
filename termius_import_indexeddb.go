@@ -17,6 +17,10 @@ import (
 )
 
 var errTermiusDatabase = errors.New("invalid IndexedDB database structure")
+
+// errTermiusTableUnfinished is a table without its footer, which a
+// compaction of the running app is still writing; its records are elsewhere.
+var errTermiusTableUnfinished = errors.New("unfinished IndexedDB table")
 var termiusLevelCRC = crc32.MakeTable(crc32.Castagnoli)
 
 func termiusMaskedCRC(first, second []byte) uint32 {
@@ -108,7 +112,8 @@ func termiusLevelLog(raw []byte, entries termiusLevelRecords) error {
 			fragment := block[:length]
 			block = block[length:]
 			if checksum != termiusMaskedCRC(kindByte, fragment) {
-				return errTermiusDatabase
+				// A record torn by the running app: like LevelDB, keep what came before.
+				return nil
 			}
 			switch kind {
 			case 1:
@@ -258,7 +263,7 @@ func termiusBlockRecords(raw []byte, use func(key, value []byte) error) error {
 func termiusLevelTable(file []byte, entries termiusLevelRecords) error {
 	const magic = 0xdb4775248b80fb57
 	if len(file) < 48 || binary.LittleEndian.Uint64(file[len(file)-8:]) != magic {
-		return errTermiusDatabase
+		return errTermiusTableUnfinished
 	}
 	footer := termiusBinary{raw: file[len(file)-48 : len(file)-8]}
 	footer.number() // Meta-index offset.
@@ -326,7 +331,7 @@ func termiusReadIndexedDB(dir string) (termiusRecords, error) {
 			err = termiusLevelTable(raw, entries)
 		}
 		clear(raw)
-		if err != nil {
+		if err != nil && !errors.Is(err, errTermiusTableUnfinished) {
 			return nil, err
 		}
 	}

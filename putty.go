@@ -120,7 +120,9 @@ func importPuttySessions(store *Store, sessions []puttySession) (int, error) {
 			case "telnet":
 				protocol, defaultPort = ProtocolTelnet, DefaultTelnetPort
 			case "serial":
-				if path := get("SerialLine"); path != "" {
+				// A serial session fills the serial settings, once: it never
+				// replaces a port the user already set.
+				if path := get("SerialLine"); path != "" && data.Settings.Serial.Path == "" {
 					options := DefaultSerialOptions()
 					options.Path = path
 					if speed, err := strconv.ParseUint(get("SerialSpeed"), 10, 32); err == nil && speed != 0 {

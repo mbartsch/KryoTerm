@@ -3,9 +3,13 @@ package main
 import (
 	"context"
 	"net/http"
+	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -35,6 +39,12 @@ func TestSavedConnectionAndForward(t *testing.T) {
 	program, args, err := options.command()
 	if err != nil || program != "ssh" || !strings.Contains(strings.Join(args, " "), "-L 127.0.0.1:8010:[::1]:80") {
 		t.Fatalf("unexpected forwarding invocation: %s %v %v", program, args, err)
+	}
+	if !strings.Contains(strings.Join(args, " "), "BatchMode=yes") {
+		t.Fatalf("a forward may not prompt: %v", args)
+	}
+	if _, args, _ := (sessionOptions{Destination: "box.test"}).command(); !strings.Contains(strings.Join(args, " "), "BatchMode=no") {
+		t.Fatalf("a terminal session cannot ask for a password: %v", args)
 	}
 	invalid := Rule{Kind: "Dynamic", BindAddress: "bad host", BindPort: 8010}
 	if args, err := forwardingArgs(invalid); err == nil {
@@ -139,5 +149,52 @@ func TestSuggestInput(t *testing.T) {
 	tt.Click("Elsewhere")
 	if group.Peek() != "Customers" {
 		t.Fatalf("a new group typed became %q", group.Peek())
+	}
+}
+
+func TestAskpassIDs(t *testing.T) {
+	key := `C:\keys\box`
+	for _, c := range []struct {
+		prompt, destination string
+		want                []string
+	}{
+		{"bob@box.test's password: ", "bob@box.test", []string{"host", "identity"}},
+		{"BOB@Box.Test's password:", "bob@box.test", []string{"host", "identity"}},
+		{"bob@box.test's password:", "box.test", []string{"host", "identity"}},
+		{"bob@::1's password:", "bob@[::1]", []string{"host", "identity"}},
+		{"eve@box.test's password:", "bob@box.test", nil},
+		{"bob@jump.test's password:", "bob@box.test", nil},
+		{"Enter passphrase for key '" + key + "':", "bob@box.test", []string{"key"}},
+		{`Enter passphrase for key 'C:\keys\other':`, "bob@box.test", nil},
+		{"Verification code:", "bob@box.test", nil},
+	} {
+		if got := askpassIDs(c.prompt, c.destination, key, "host", "identity", "key"); !slices.Equal(got, c.want) {
+			t.Errorf("%q for %q: got %v, want %v", c.prompt, c.destination, got, c.want)
+		}
+	}
+}
+
+func TestRemoveStaleKnownHostsFiles(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"TMP", "TEMP", "TMPDIR"} {
+		t.Setenv(name, dir)
+	}
+	old, fresh, other := filepath.Join(dir, "kryoterm-known-hosts-1"), filepath.Join(dir, "kryoterm-known-hosts-2"), filepath.Join(dir, "other")
+	for _, path := range []string{old, fresh, other} {
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	past := time.Now().Add(-48 * time.Hour)
+	for _, path := range []string{old, other} {
+		if err := os.Chtimes(path, past, past); err != nil {
+			t.Fatal(err)
+		}
+	}
+	removeStaleKnownHostsFiles()
+	for path, want := range map[string]bool{old: false, fresh: true, other: true} {
+		if _, err := os.Stat(path); (err == nil) != want {
+			t.Errorf("%s exists %v, want %v", filepath.Base(path), err == nil, want)
+		}
 	}
 }

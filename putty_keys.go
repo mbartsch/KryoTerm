@@ -76,11 +76,8 @@ func decodePuttyKey(raw []byte) (puttyKey, error) {
 		return puttyKey{}, errInvalidPuttyKey
 	}
 	if encryption != "none" {
-		if len(private)%16 != 0 {
-			return puttyKey{}, errInvalidPuttyKey
-		}
-		key.private, key.locked = raw, true
-		return key, nil
+		// OpenSSH cannot read a .ppk file, and KryoTerm does not decrypt one.
+		return puttyKey{}, errors.New("the PuTTY key has a passphrase: export it from PuTTYgen in OpenSSH format")
 	}
 	if !validPuttyMAC(format, mac, []byte(algorithm), []byte(encryption), []byte(comment), public, private) {
 		return puttyKey{}, errors.New("PuTTY key integrity check failed")

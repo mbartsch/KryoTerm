@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"crypto/rand"
 	"encoding/hex"
@@ -254,6 +255,10 @@ type Store struct {
 	mu   sync.RWMutex
 	dir  string
 	data Data
+	// raw is data.json as this process last read or wrote it, and seen its
+	// size and time, to notice another process's save.
+	raw  []byte
+	seen os.FileInfo
 }
 
 func NewRecordID() string {
@@ -339,19 +344,71 @@ func OpenStore(dir string) (*Store, error) {
 	if err := json.Unmarshal(raw, &store.data); err != nil {
 		return nil, fmt.Errorf("read saved data at %s: %w", path, err)
 	}
+	store.raw, store.seen = raw, nil
+	if info, err := os.Stat(path); err == nil {
+		store.seen = info
+	}
 	return store, nil
 }
 
 func (s *Store) Snapshot() Data {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_ = s.reload() // the error shows again at the next Update
 	return s.data.clone()
+}
+
+// reload adopts data.json when another KryoTerm window, or the Rust
+// application, saved it since this process last read or wrote it. The
+// caller holds s.mu.
+func (s *Store) reload() error {
+	path := filepath.Join(s.dir, "data.json")
+	info, err := os.Stat(path)
+	if err != nil || (s.seen != nil && info.Size() == s.seen.Size() && info.ModTime().Equal(s.seen.ModTime())) {
+		return nil
+	}
+	disk, err := os.ReadFile(path)
+	if err != nil || bytes.Equal(disk, s.raw) {
+		s.seen = info
+		return nil
+	}
+	fresh := defaultData()
+	if err := json.Unmarshal(disk, &fresh); err != nil {
+		return fmt.Errorf("read saved data at %s: %w", path, err)
+	}
+	s.data, s.raw, s.seen = fresh, disk, info
+	return nil
+}
+
+// dropReferences removes what points at the record id, which is being
+// deleted: its forwarding rules, and its use as a key, identity or jump host.
+func (d *Data) dropReferences(id string) {
+	d.Rules = slices.DeleteFunc(d.Rules, func(r Rule) bool { return r.HostID == id })
+	unset := func(ref **string) {
+		if *ref != nil && **ref == id {
+			*ref = nil
+		}
+	}
+	for i := range d.Hosts {
+		unset(&d.Hosts[i].KeyID)
+		unset(&d.Hosts[i].IdentityID)
+		unset(&d.Hosts[i].JumpID)
+	}
+	for i := range d.Identities {
+		unset(&d.Identities[i].KeyID)
+	}
 }
 
 // Update commits a complete snapshot before publishing it to readers.
 func (s *Store) Update(edit func(*Data) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Edit what another process saved, not this process's older copy.
+	// shortcut: a save by another process between this read and the rename
+	// below is still lost; take a file lock if that window ever matters.
+	if err := s.reload(); err != nil {
+		return err
+	}
 	next := s.data.clone()
 	if err := edit(&next); err != nil {
 		return err
@@ -361,10 +418,14 @@ func (s *Store) Update(edit func(*Data) error) error {
 	if err != nil {
 		return fmt.Errorf("serialize saved data: %w", err)
 	}
-	if err := replacePrivateFile(filepath.Join(s.dir, "data.json"), raw); err != nil {
+	path := filepath.Join(s.dir, "data.json")
+	if err := replacePrivateFile(path, raw); err != nil {
 		return fmt.Errorf("save data: %w", err)
 	}
-	s.data = next
+	s.data, s.raw, s.seen = next, raw, nil
+	if info, err := os.Stat(path); err == nil {
+		s.seen = info
+	}
 	return nil
 }
 
@@ -470,7 +531,18 @@ func ParseSSHConfig(config string) []Host {
 			continue
 		}
 		key := strings.ToLower(line[:split])
-		value := strings.Trim(strings.TrimSpace(strings.TrimLeft(line[split:], "= \t")), "\"")
+		rest := strings.ReplaceAll(line[split:], "\t", " ")
+		// OpenSSH ends a value at a # after a space and outside quotes:
+		// "Port 2222 # lab".
+		for i, quoted := 1, false; i < len(rest); i++ {
+			if rest[i] == '"' {
+				quoted = !quoted
+			} else if rest[i] == '#' && rest[i-1] == ' ' && !quoted {
+				rest = rest[:i]
+				break
+			}
+		}
+		value := strings.Trim(strings.TrimSpace(strings.TrimLeft(rest, "= ")), "\"")
 		switch key {
 		case "host", "match":
 			current = nil

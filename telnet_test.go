@@ -109,3 +109,11 @@ func TestTelnetLocalSession(t *testing.T) {
 		t.Fatalf("screen %q, want %q", got, want)
 	}
 }
+
+func TestTelnetLinesAcrossWrites(t *testing.T) {
+	afterCR := false
+	got := string(telnetLines([]byte("ls\r"), &afterCR)) + string(telnetLines([]byte("\npwd\n"), &afterCR))
+	if got != "ls\r\npwd\r\n" {
+		t.Fatalf("got %q", got)
+	}
+}

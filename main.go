@@ -81,8 +81,10 @@ func (options sessionOptions) command() (string, []string, error) {
 			return "", nil, fmt.Errorf("enter an SSH host, config alias, or user@host")
 		}
 		program := "ssh"
+		// SFTP and forwards have no terminal to ask in; a terminal session
+		// lets ssh ask for what was not saved.
 		batch := "yes"
-		if options.credentials != [3]string{} {
+		if options.credentials != [3]string{} || (!options.SFTP && options.RuleID == "") {
 			batch = "no"
 		}
 		args := []string{"-o", "BatchMode=" + batch, "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=10"}
@@ -138,7 +140,7 @@ func processCommand(ctx context.Context, program string, args []string, options 
 			return nil, nil, err
 		}
 		removeKeys = cleanup
-		value := "UserKnownHostsFile=\"" + strings.ReplaceAll(path, "\\", "/") + "\""
+		value := "UserKnownHostsFile=\"" + sshPathOption(path) + "\""
 		if options.hasPinnedHost() {
 			args = append([]string{"-o", "GlobalKnownHostsFile=none"}, args...)
 		} else {
@@ -323,6 +325,7 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	go removeStaleKnownHostsFiles()
 	store, err := openWorkspaceStore()
 	if err != nil {
 		reportStartupError("KryoTerm could not open its saved data", err)

@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -78,11 +79,13 @@ func openPTYWithEnv(ctx context.Context, program string, args, env []string, dir
 
 	stop := context.AfterFunc(ctx, func() { _ = master.Close() })
 	waited := make(chan error, 1)
+	drain := &ptyDrain{master: master}
 	go func() {
 		err := cmd.Wait()
 		// A background process may still hold the slave after the shell exits.
 		// Give pending output time to drain without keeping the tab open indefinitely.
-		if err := master.SetReadDeadline(time.Now().Add(400 * time.Millisecond)); err != nil {
+		drain.exited.Store(time.Now().UnixNano())
+		if err := drain.arm(); err != nil {
 			_ = master.Close()
 		}
 		waited <- err
@@ -92,7 +95,7 @@ func openPTYWithEnv(ctx context.Context, program string, args, env []string, dir
 		defer cancel()
 		defer stop()
 		defer master.Close()
-		_, readErr := io.Copy(output, master)
+		_, readErr := io.Copy(output, drain)
 		if readErr != nil && !errors.Is(readErr, syscall.EIO) &&
 			!errors.Is(readErr, os.ErrDeadlineExceeded) && !errors.Is(readErr, os.ErrClosed) {
 			done <- readErr
@@ -122,4 +125,28 @@ func ptyIoctl(file *os.File, operation uintptr, argument unsafe.Pointer) error {
 		return result
 	}
 	return nil
+}
+
+// ptyDrain reads the master. Once the shell has exited, each read waits
+// 400 ms for more output, and all of them together at most 5 s.
+type ptyDrain struct {
+	master *os.File
+	exited atomic.Int64 // UnixNano of the exit, 0 while running
+}
+
+func (d *ptyDrain) arm() error {
+	deadline := time.Now().Add(400 * time.Millisecond)
+	if limit := time.Unix(0, d.exited.Load()).Add(5 * time.Second); limit.Before(deadline) {
+		deadline = limit
+	}
+	return d.master.SetReadDeadline(deadline)
+}
+
+func (d *ptyDrain) Read(p []byte) (int, error) {
+	if d.exited.Load() != 0 {
+		if err := d.arm(); err != nil {
+			return 0, err
+		}
+	}
+	return d.master.Read(p)
 }

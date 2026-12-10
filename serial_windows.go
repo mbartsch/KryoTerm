@@ -137,10 +137,14 @@ func configureWindowsSerial(handle syscall.Handle, config serialConfig) error {
 	if result, _, err := serialSetCommState.Call(uintptr(handle), uintptr(unsafe.Pointer(&settings))); result == 0 {
 		return fmt.Errorf("set terminal settings: %w", err)
 	}
-	// Read buffered bytes immediately or wait at most 100 ms for the first byte.
+	// Read buffered bytes immediately or wait at most 10 ms for the first byte.
+	// A write waits for the pending read on this synchronous handle, so the
+	// wait is also the typing delay.
+	// shortcut: idle ports wake 100 times a second; use FILE_FLAG_OVERLAPPED
+	// I/O if that ever costs.
 	// Bound writes so closing the handle can always wait for pending I/O safely.
 	timeouts := serialTimeouts{
-		readInterval: ^uint32(0), readMultiplier: ^uint32(0), readConstant: 100,
+		readInterval: ^uint32(0), readMultiplier: ^uint32(0), readConstant: 10,
 		writeConstant: 1000,
 	}
 	if result, _, err := serialSetCommTimeouts.Call(uintptr(handle), uintptr(unsafe.Pointer(&timeouts))); result == 0 {
