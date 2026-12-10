@@ -22,7 +22,7 @@ const (
 	ProtocolTelnet    = "Telnet"
 	ProtocolSerial    = "Serial"
 	ProtocolLocal     = "Local"
-	DefaultSSHPort   = 22
+	DefaultSSHPort    = 22
 	DefaultTelnetPort = 23
 	MaxSessionLogs    = 500
 )
