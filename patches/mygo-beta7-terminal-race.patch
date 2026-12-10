@@ -1,0 +1,53 @@
+From 9280b0307d464e1005168da2cfdbf341ee8d6e56 Mon Sep 17 00:00:00 2001
+From: "Marcelo H. Bartsch" <marcelo@bartsch.cl>
+Date: Thu, 10 Dec 2026 11:35:34 +0100
+Subject: [PATCH] terminal: read the view's context atomically in invalidate
+
+invalidate runs on the reader's goroutine while viewOf writes v.c on the
+UI goroutine (go test -race). Backport of upstream f6006661's fix.
+---
+ plugins/terminal/view.go | 12 ++++++++----
+ 1 file changed, 8 insertions(+), 4 deletions(-)
+
+diff --git a/plugins/terminal/view.go b/plugins/terminal/view.go
+index fedf1499..72ce2060 100644
+--- a/plugins/terminal/view.go
++++ b/plugins/terminal/view.go
+@@ -194,6 +194,7 @@ func (t *Terminal) viewOf(c *ui.Context) *view {
+ 	v.stopTimers()
+ 	v.resetPointer()
+ 	v.c = c
++	v.posts.Store(c)
+ 	v.rows0 = ui.NewSignal(0)
+ 	v.rowEls = v.rowEls[:0]
+ 	v.prompting = ui.NewSignal[*clipboardRequest](nil)
+@@ -226,8 +227,10 @@ func (v *view) setRow(y int, el ui.Element) {
+ // view is what the view of a terminal keeps: its elements, and what its
+ // rows paint. Main thread only.
+ type view struct {
+-	t *Terminal
+-	c *ui.Context
++	// posts is c, for invalidate, which the reader's goroutine calls.
++	posts atomic.Pointer[ui.Context]
++	t     *Terminal
++	c     *ui.Context
+ 	// root is the view's element, rowEls the elements of its rows, which
+ 	// rows0 counts, and overlay the element painting over them.
+ 	root, overlay ui.Element
+@@ -398,10 +401,11 @@ func (v *view) now() time.Time {
+ // goroutine: what the program wrote, a key or the pointer changed the
+ // terminal.
+ func (v *view) invalidate() {
+-	if v.c == nil || !v.queued.CompareAndSwap(false, true) {
++	c := v.posts.Load()
++	if c == nil || !v.queued.CompareAndSwap(false, true) {
+ 		return
+ 	}
+-	v.c.Post(v.refresh)
++	c.Post(v.refresh)
+ }
+ 
+ // resetPointer drops pointer and hover state tied to a single mounted view,
+-- 
+2.55.0.windows.3
+

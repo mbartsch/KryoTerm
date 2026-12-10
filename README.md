@@ -14,16 +14,17 @@ KryoTerm builds against a patched copy of MyGo, through this line in `go.mod`:
 replace github.com/egoist/mygo => ../mygo-local
 ```
 
-`../mygo-local` is MyGo v1.0.0-beta.7 plus the terminal view fix, `patches/mygo-beta7-terminal-view-remount.patch`, and the terminal edit menu API in `patches/mygo-beta7-terminal-edit.patch`, on the branch `kryoterm-beta7-fix` of the MyGo clone in `../mygo`. Without the fix, a terminal made again by a layout change (for example, splitting side by side) draws its output late, and typing in it lags. To set up the copy on another machine, from this folder:
+`../mygo-local` is MyGo v1.0.0-beta.7 plus the terminal view fix, `patches/mygo-beta7-terminal-view-remount.patch`, the terminal edit menu API in `patches/mygo-beta7-terminal-edit.patch`, and a data race fix in `patches/mygo-beta7-terminal-race.patch`, on the branch `kryoterm-beta7-fix` of the MyGo clone in `../mygo`. Without the fix, a terminal made again by a layout change (for example, splitting side by side) draws its output late, and typing in it lags. To set up the copy on another machine, from this folder:
 
 ```sh
 git clone https://github.com/egoist/mygo.git ../mygo
 git -C ../mygo worktree add -b kryoterm-beta7-fix ../mygo-local v1.0.0-beta.7
 git -C ../mygo-local am "$PWD/patches/mygo-beta7-terminal-view-remount.patch"
 git -C ../mygo-local apply "$PWD/patches/mygo-beta7-terminal-edit.patch"
+git -C ../mygo-local apply "$PWD/patches/mygo-beta7-terminal-race.patch"
 ```
 
-The remount fix was merged after v1.0.0-beta.7 ([egoist/mygo#3164](https://github.com/egoist/mygo/pull/3164)). When upgrading MyGo, verify that the release includes that fix and retain the terminal edit menu patch until its API is available upstream.
+The remount fix was merged after v1.0.0-beta.7 ([egoist/mygo#3164](https://github.com/egoist/mygo/pull/3164)). When upgrading MyGo, verify that the release includes that fix and the race fix (upstream commit f6006661, after beta.7), and retain the terminal edit menu patch until its API is available upstream.
 
 ```sh
 go build .                                  # development build

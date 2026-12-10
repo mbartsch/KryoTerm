@@ -43,6 +43,7 @@ jobs:
           test "$(git -C ../mygo-local rev-parse HEAD)" = 33150e181ef689308cf0c46d7fd2a51981501a8b
           git -C ../mygo-local apply "$PWD/patches/mygo-beta7-terminal-view-remount.patch"
           git -C ../mygo-local apply "$PWD/patches/mygo-beta7-terminal-edit.patch"
+          git -C ../mygo-local apply "$PWD/patches/mygo-beta7-terminal-race.patch"
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
