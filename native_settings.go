@@ -223,6 +223,8 @@ func (a *nativeApp) terminalSettings() {
 	settingSwitch("Right-click paste", "A right-click pastes; without copy on select it copies a selection first.", paste)
 	links := setting(a, func(s Settings) bool { return s.OpenLinks }, func(s *Settings, on bool) { s.OpenLinks = on })
 	settingSwitch("Open links", "Ctrl+click an http or https link to open it in the browser.", links)
+	clipboard := setting(a, func(s Settings) bool { return s.ClipboardWrite }, func(s *Settings, on bool) { s.ClipboardWrite = on })
+	settingSwitch("Programs can copy", "Let programs, such as tmux or vim over SSH, set the clipboard. Only for hosts you trust.", clipboard)
 
 	settingsHeading("Scrollback")
 	scrollback := setting(a, func(s Settings) float64 { return float64(min(s.Scrollback, 100_000)) },

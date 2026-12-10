@@ -388,6 +388,12 @@ func TestTerminalRightClick(t *testing.T) {
 	if (terminalPrefs{RightClickPaste: true}).madeWith(terminalPrefs{RightClickPaste: true, CopyOnSelect: true}) {
 		t.Error("copy on select change kept the terminal")
 	}
+	if (terminalPrefs{}).madeWith(terminalPrefs{ClipboardWrite: true}) {
+		t.Error("clipboard write change kept the terminal")
+	}
+	if DefaultSettings().ClipboardWrite || !(terminalPrefs{}).options(nil).NoClipboardWrite {
+		t.Error("programs should not write the clipboard by default")
+	}
 	if !DefaultSettings().CopyOnSelect || !DefaultSettings().RightClickPaste {
 		t.Error("new libraries should copy on select and paste on right click")
 	}

@@ -8,8 +8,6 @@ import (
 	"syscall"
 )
 
-func attachParentConsole() {}
-
 // hideConsoleWindow is needed only on Windows.
 func hideConsoleWindow(cmd *exec.Cmd) *exec.Cmd { return cmd }
 

@@ -3,17 +3,13 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"embed"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
 	"log"
 	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -24,9 +20,6 @@ import (
 	"sync"
 	"time"
 )
-
-//go:embed web/*
-var assets embed.FS
 
 const outputLimit = 1024 * 1024
 
@@ -117,7 +110,8 @@ func (s *session) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.output = append(s.output, p...)
-	if excess := len(s.output) - outputLimit; excess > 0 {
+	// Trim only at twice the limit, so a full buffer is not shifted on every write.
+	if excess := len(s.output) - outputLimit; len(s.output) > 2*outputLimit {
 		copy(s.output, s.output[excess:])
 		s.output = s.output[:outputLimit]
 		s.offset += int64(excess)
@@ -317,189 +311,26 @@ func (w *workspace) create(options, request sessionOptions) (sessionInfo, error)
 	return s.info, nil
 }
 
-func respond(w http.ResponseWriter, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(value)
-}
-
-func (w *workspace) handler(origin string) http.Handler {
-	mux := http.NewServeMux()
-	files, _ := fs.Sub(assets, "web")
-	static := http.FileServer(http.FS(files))
-	mux.Handle("GET /{$}", static)
-	mux.Handle("GET /style.css", static)
-	mux.Handle("GET /workspace.js", static)
-	mux.Handle("GET /vendor/{asset}", static)
-	mux.Handle("GET /files.js", static)
-	w.registerStoreRoutes(mux)
-	w.registerFilesRoutes(mux)
-	mux.HandleFunc("POST /api/sessions/{id}/reconnect", func(rw http.ResponseWriter, r *http.Request) {
-		info, err := w.reconnectSession(r.PathValue("id"))
-		if err != nil {
-			writeServiceError(rw, r, err, http.StatusServiceUnavailable)
-			return
-		}
-		respond(rw, info)
-	})
-	mux.HandleFunc("POST /api/sessions/{id}/resize", func(rw http.ResponseWriter, r *http.Request) {
-		var size struct {
-			Rows uint16
-			Cols uint16
-		}
-		if err := decodeBody(rw, r, &size); err != nil || size.Rows == 0 || size.Cols == 0 {
-			http.Error(rw, "Invalid terminal dimensions", http.StatusBadRequest)
-			return
-		}
-		if err := w.resizeSession(r.PathValue("id"), size.Rows, size.Cols); err != nil {
-			writeServiceError(rw, r, err, http.StatusConflict)
-			return
-		}
-		rw.WriteHeader(http.StatusNoContent)
-	})
-	mux.HandleFunc("GET /api/sessions", func(rw http.ResponseWriter, r *http.Request) {
-		respond(rw, w.listSessions())
-	})
-	mux.HandleFunc("POST /api/sessions", func(rw http.ResponseWriter, r *http.Request) {
-		var options sessionOptions
-		decoder := json.NewDecoder(http.MaxBytesReader(rw, r.Body, 4096))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&options); (err != nil && err != io.EOF) || (err == nil && decoder.Decode(new(any)) != io.EOF) {
-			http.Error(rw, "Invalid session request", http.StatusBadRequest)
-			return
-		}
-		info, err := w.createSession(options)
-		if err != nil {
-			writeServiceError(rw, r, err, http.StatusServiceUnavailable)
-			return
-		}
-		respond(rw, info)
-	})
-	mux.HandleFunc("/api/sessions/{id}", func(rw http.ResponseWriter, r *http.Request) {
-		id := r.PathValue("id")
-		switch r.Method {
-		case http.MethodGet:
-			after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
-			chunk, err := w.readSession(id, after)
-			if err != nil {
-				writeServiceError(rw, r, err, http.StatusNotFound)
-				return
-			}
-			respond(rw, chunk)
-		case http.MethodPost:
-			s := w.lookup(id)
-			if s == nil {
-				http.NotFound(rw, r)
-				return
-			}
-			data, err := io.ReadAll(http.MaxBytesReader(rw, r.Body, 65536))
-			if err != nil {
-				http.Error(rw, "Input exceeds 64 KiB", http.StatusBadRequest)
-				return
-			}
-			if err := s.writeInput(data); err != nil {
-				writeServiceError(rw, r, err, http.StatusConflict)
-				return
-			}
-			rw.WriteHeader(http.StatusNoContent)
-		case http.MethodDelete:
-			if err := w.closeSession(id); err != nil {
-				writeServiceError(rw, r, err, http.StatusNotFound)
-				return
-			}
-			rw.WriteHeader(http.StatusNoContent)
-		default:
-			if w.lookup(id) == nil {
-				http.NotFound(rw, r)
-				return
-			}
-			rw.Header().Set("Allow", "GET, POST, DELETE")
-			http.Error(rw, "Method not allowed", http.StatusMethodNotAllowed)
-		}
-	})
-	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		if "http://"+r.Host != origin {
-			http.Error(rw, "Invalid host", http.StatusForbidden)
-			return
-		}
-		if strings.HasPrefix(r.URL.Path, "/api/") &&
-			(r.Header.Get("X-KryoTerm") != "workspace" ||
-				(r.Header.Get("Origin") != "" && r.Header.Get("Origin") != origin)) {
-			http.Error(rw, "Invalid workspace request", http.StatusForbidden)
-			return
-		}
-		rw.Header().Set("Cache-Control", "no-store")
-		rw.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
-		rw.Header().Set("X-Content-Type-Options", "nosniff")
-		mux.ServeHTTP(rw, r)
-	})
-}
-
-func openBrowser(address string) error {
-	var program string
-	var args []string
-	switch runtime.GOOS {
-	case "windows":
-		program, args = "rundll32.exe", []string{"url.dll,FileProtocolHandler", address}
-	case "darwin":
-		program, args = "open", []string{address}
-	default:
-		program, args = "xdg-open", []string{address}
-	}
-	return exec.Command(program, args...).Run()
-}
-
 func main() {
 	if runAskpass() {
 		return
 	}
-	web := flag.Bool("web", false, "serve the browser interface on a loopback address instead of opening the native window")
-	noBrowser := flag.Bool("no-browser", false, "with --web, start without opening the default browser")
 	foreground := flag.Bool("foreground", false, "keep the terminal the app was started from until the app quits")
 	flag.Parse()
 	// The window runs in a process of its own, and the shell's prompt comes back.
-	if !*web && !*foreground && detach(os.Args[1:]) {
+	if !*foreground && detach(os.Args[1:]) {
 		return
-	}
-	if *web {
-		attachParentConsole()
-		log.SetOutput(os.Stderr)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	store, err := openWorkspaceStore()
 	if err != nil {
-		if !*web {
-			reportStartupError("KryoTerm could not open its saved data", err)
-		}
+		reportStartupError("KryoTerm could not open its saved data", err)
 		log.Fatal(err)
 	}
 	w := &workspace{ctx: ctx, sessions: make(map[string]*session), store: store}
-	if !*web {
-		if err := runNative(w, stop); err != nil {
-			showFatalError("KryoTerm could not start", err.Error())
-			log.Fatal(err)
-		}
-		return
-	}
-	listener, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		log.Fatal(err)
-	}
-	origin := "http://" + listener.Addr().String()
-	server := &http.Server{Handler: w.handler(origin), ReadHeaderTimeout: 5 * time.Second}
-	go func() {
-		<-ctx.Done()
-		_ = server.Close()
-	}()
-	fmt.Println("Open", origin)
-	if !*noBrowser {
-		go func() {
-			if err := openBrowser(origin); err != nil {
-				log.Printf("Could not open the default browser. Open %s manually.", origin)
-			}
-		}()
-	}
-	if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
+	if err := runNative(w, stop); err != nil {
+		showFatalError("KryoTerm could not start", err.Error())
 		log.Fatal(err)
 	}
 }

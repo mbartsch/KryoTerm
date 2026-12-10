@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -48,26 +46,15 @@ func TestLibraryHostRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := &workspace{store: store}
-	const origin = "http://127.0.0.1:12345"
-	handler := w.handler(origin)
-	run := func(method, path, body string) *httptest.ResponseRecorder {
-		request := httptest.NewRequest(method, origin+path, strings.NewReader(body))
-		request.Header.Set("X-KryoTerm", "workspace")
-		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, request)
-		return response
-	}
-	result := run(http.MethodPost, "/api/data/hosts", `{"protocol":"Telnet","address":"example.test","label":"Test","port":23}`)
-	var data Data
-	if result.Code != http.StatusOK || json.Unmarshal(result.Body.Bytes(), &data) != nil || len(data.Hosts) != 1 {
-		t.Fatalf("create failed: %s", result.Body)
+	data, err := w.saveCollection("hosts", []byte(`{"protocol":"Telnet","address":"example.test","label":"Test","port":23}`))
+	if err != nil || len(data.Hosts) != 1 {
+		t.Fatalf("create failed: %v", err)
 	}
 	if stored, ok := store.Host(data.Hosts[0].ID); !ok || !reflect.DeepEqual(stored, data.Hosts[0]) {
-		t.Fatalf("saved host differs from API: %+v", stored)
+		t.Fatalf("saved host differs from the returned one: %+v", stored)
 	}
-	result = run(http.MethodDelete, "/api/data/hosts/"+data.Hosts[0].ID, "")
-	if result.Code != http.StatusOK || len(store.Snapshot().Hosts) != 0 {
-		t.Fatalf("delete failed: %s", result.Body)
+	if _, _, err := w.editCollection(http.MethodDelete, "hosts", data.Hosts[0].ID, nil); err != nil || len(store.Snapshot().Hosts) != 0 {
+		t.Fatalf("delete failed: %v", err)
 	}
 }
 

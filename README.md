@@ -80,12 +80,6 @@ Hosts show an icon for their operating system in the cards and in the Library.
 
 Closing a running session asks first. **Don't ask again** stops the question: for a saved host it sets `skip_close_confirm` on that host; for other sessions it sets it in the settings.
 
-### Browser mode
-
-Run `kryoterm --web` to use the previous browser interface. The browser assets are embedded and unchanged. The executable serves them on a loopback URL and opens your default browser. Keep the executable running while you use the app. Add `--no-browser` to print the URL without opening a browser.
-
-On Windows, the release build has no console of its own. It prints the URL to the console it was started from, or to redirected output. If you start it from Explorer, nothing is printed, so use `--web` without `--no-browser` there. The browser terminal uses xterm.js 6.0.0 and Fit Addon 0.11.0. Their licenses are in `web/vendor`. The build has no npm install step.
-
 ### Unknown or changed host keys
 
 SSH checks host keys strictly. If a connection fails because the server's host key is unknown or has changed, KryoTerm scans the host's keys and shows their fingerprints. You can then do one of three things:
@@ -117,7 +111,7 @@ Open **Settings…** from the ≡ menu, or press Ctrl+, (Command+, on macOS). Se
 - **Connections:** keepalive and the local shell.
 - **Serial:** default serial port options.
 
-The native terminal has no option to brighten bold text, so it ignores **Brighten bold colors**; browser mode still applies it. Native scrollback is a byte budget of about 160 bytes per configured line.
+The native terminal has no option to brighten bold text, so it ignores the saved **Brighten bold colors** setting. Native scrollback is a byte budget of about 160 bytes per configured line.
 
 ## Data
 

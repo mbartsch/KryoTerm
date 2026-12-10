@@ -31,7 +31,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -39,10 +39,12 @@ jobs:
       - name: Set up patched MyGo
         run: |
           git clone --quiet --depth 1 --branch v1.0.0-beta.7 https://github.com/egoist/mygo.git ../mygo-local
+          # A tag can be moved; build only the reviewed commit.
+          test "$(git -C ../mygo-local rev-parse HEAD)" = 33150e181ef689308cf0c46d7fd2a51981501a8b
           git -C ../mygo-local apply "$PWD/patches/mygo-beta7-terminal-view-remount.patch"
           git -C ../mygo-local apply "$PWD/patches/mygo-beta7-terminal-edit.patch"
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
@@ -58,7 +60,7 @@ jobs:
             *) go build -o "dist/$BINARY" . ;;
           esac
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.binary }}
           path: dist/${{ matrix.binary }}
@@ -69,12 +71,12 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: dist
           merge-multiple: true

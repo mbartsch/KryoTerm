@@ -162,6 +162,7 @@ type Settings struct {
 	BrightenBold     bool          `json:"brighten_bold"`
 	CopyOnSelect     bool          `json:"copy_on_select"`
 	OpenLinks        bool          `json:"open_links"`
+	ClipboardWrite   bool          `json:"clipboard_write"`
 	RightClickPaste  bool          `json:"right_click_paste"`
 	SkipCloseConfirm bool          `json:"skip_close_confirm"`
 	LocalShell       string        `json:"local_shell"`

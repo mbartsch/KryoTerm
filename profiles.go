@@ -4,9 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"os"
@@ -334,18 +332,6 @@ func validForwardHost(host string) bool {
 	return net.ParseIP(host) != nil || (!strings.ContainsAny(host, "@[]") && destinationPattern.MatchString(host))
 }
 
-func decodeBody(rw http.ResponseWriter, r *http.Request, dst any) error {
-	decoder := json.NewDecoder(http.MaxBytesReader(rw, r.Body, 4<<20))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(dst); err != nil {
-		return err
-	}
-	if decoder.Decode(new(any)) != io.EOF {
-		return fmt.Errorf("expected a single JSON value")
-	}
-	return nil
-}
-
 func saveRecord[T any](method, id string, decode func(any) error, records *[]T, idOf func(*T) *string) error {
 	var value T
 	if method == http.MethodPost {
@@ -377,117 +363,6 @@ func saveRecord[T any](method, id string, decode func(any) error, records *[]T, 
 	}
 	*records = append(*records, value)
 	return nil
-}
-
-func (w *workspace) registerStoreRoutes(mux *http.ServeMux) {
-	if w.store == nil {
-		return
-	}
-	mux.HandleFunc("GET /api/data", func(rw http.ResponseWriter, r *http.Request) {
-		respond(rw, w.snapshot())
-	})
-	mux.HandleFunc("GET /api/serial", func(rw http.ResponseWriter, r *http.Request) {
-		respond(rw, serialDevices())
-	})
-	mux.HandleFunc("POST /api/host-keys/scan", w.handleScanHostKeys)
-	mux.HandleFunc("POST /api/keys/generate", w.handleGenerateKey)
-	mux.HandleFunc("POST /api/import/ssh-config", func(rw http.ResponseWriter, r *http.Request) {
-		body, err := io.ReadAll(http.MaxBytesReader(rw, r.Body, 1<<20))
-		if err != nil {
-			http.Error(rw, err.Error(), http.StatusBadRequest)
-			return
-		}
-		count, err := w.importSSHConfig(string(body))
-		if err != nil {
-			writeServiceError(rw, r, err, http.StatusBadRequest)
-			return
-		}
-		respond(rw, count)
-	})
-	mux.HandleFunc("POST /api/import/putty", func(rw http.ResponseWriter, r *http.Request) {
-		count, err := w.importPuTTY()
-		if err != nil {
-			writeServiceError(rw, r, err, http.StatusBadRequest)
-			return
-		}
-		respond(rw, count)
-	})
-	mux.HandleFunc("POST /api/import/termius", func(rw http.ResponseWriter, r *http.Request) {
-		var options struct {
-			Path           string `json:"path"`
-			IncludeSecrets bool   `json:"include_secrets"`
-		}
-		if err := decodeBody(rw, r, &options); err != nil {
-			http.Error(rw, "Invalid Termius import request", http.StatusBadRequest)
-			return
-		}
-		count, err := w.importTermius(options.Path, options.IncludeSecrets)
-		if err != nil {
-			writeServiceError(rw, r, err, http.StatusBadRequest)
-			return
-		}
-		respond(rw, count)
-	})
-	mux.HandleFunc("POST /api/credential/{id}", func(rw http.ResponseWriter, r *http.Request) {
-		id := r.PathValue("id")
-		if err := w.authorizeCredential(id); err != nil {
-			writeServiceError(rw, r, err, http.StatusBadRequest)
-			return
-		}
-		secret, err := io.ReadAll(http.MaxBytesReader(rw, r.Body, 4096))
-		if err == nil {
-			err = w.saveCredential(id, string(secret))
-		}
-		if err != nil {
-			writeServiceError(rw, r, err, http.StatusBadRequest)
-			return
-		}
-		rw.WriteHeader(http.StatusNoContent)
-	})
-	mux.HandleFunc("POST /api/key/{id}", func(rw http.ResponseWriter, r *http.Request) {
-		id := r.PathValue("id")
-		if err := w.findKey(id); err != nil {
-			writeServiceError(rw, r, err, http.StatusBadRequest)
-			return
-		}
-		pem, err := io.ReadAll(http.MaxBytesReader(rw, r.Body, 1<<20))
-		if err == nil {
-			err = w.importPrivateKey(id, pem)
-		}
-		if err != nil {
-			writeServiceError(rw, r, err, http.StatusBadRequest)
-			return
-		}
-		rw.WriteHeader(http.StatusNoContent)
-	})
-	edit := func(rw http.ResponseWriter, r *http.Request) {
-		collection, id := r.PathValue("collection"), r.PathValue("id")
-		var body []byte
-		err := w.requireStore()
-		if err == nil && r.Method == http.MethodPost {
-			// Read the request before the store is locked, so that a slow
-			// client cannot hold the lock.
-			body, err = io.ReadAll(http.MaxBytesReader(rw, r.Body, 4<<20))
-			if err != nil {
-				err = failure(http.StatusBadRequest, err)
-			}
-		}
-		var data Data
-		var cleanupFailed bool
-		if err == nil {
-			data, cleanupFailed, err = w.editCollection(r.Method, collection, id, body)
-		}
-		if err != nil {
-			writeServiceError(rw, r, err, http.StatusBadRequest)
-			return
-		}
-		if cleanupFailed {
-			rw.Header().Set("X-KryoTerm-Cleanup", "credential removal unavailable")
-		}
-		respond(rw, data)
-	}
-	mux.HandleFunc("POST /api/data/{collection}", edit)
-	mux.HandleFunc("DELETE /api/data/{collection}/{id}", edit)
 }
 
 func openWorkspaceStore() (*Store, error) {

@@ -12,7 +12,7 @@ import (
 
 // terminalPalette is a terminal color scheme of the settings: its
 // background, foreground and cursor, then the 16 colors of programs, in hex
-// without the #. web/workspace.js has the same palettes for browser mode.
+// without the #.
 type terminalPalette struct {
 	Name, Background, Foreground, Cursor, ANSI string
 }
@@ -59,8 +59,8 @@ func (p terminalPalette) colors() []s.Color {
 const terminalFonts = "Consolas, Menlo, monospace"
 
 // terminalPrefs are the settings a terminal shows with. Those that the
-// terminal plugin changes only as it is made (the cursor, the scrollback and
-// the secondary click) remake the terminal when they change.
+// terminal plugin changes only as it is made (the cursor, the scrollback,
+// the secondary click and clipboard writes) remake the terminal when they change.
 type terminalPrefs struct {
 	FontFamily      string
 	FontSize        float32
@@ -73,6 +73,7 @@ type terminalPrefs struct {
 	CopyOnSelect    bool
 	RightClickPaste bool
 	OpenLinks       bool
+	ClipboardWrite  bool
 }
 
 func terminalPrefsOf(settings Settings) terminalPrefs {
@@ -81,14 +82,14 @@ func terminalPrefsOf(settings Settings) terminalPrefs {
 		Palette: settings.ColorScheme, Cursor: settings.Cursor,
 		CursorBlink: settings.CursorBlink, Scrollback: settings.Scrollback,
 		CopyOnSelect: settings.CopyOnSelect, RightClickPaste: settings.RightClickPaste,
-		OpenLinks: settings.OpenLinks,
+		OpenLinks: settings.OpenLinks, ClipboardWrite: settings.ClipboardWrite,
 	}
 }
 
 // madeWith reports whether a terminal made with p shows q without being
 // made again.
 func (p terminalPrefs) madeWith(q terminalPrefs) bool {
-	return p.Cursor == q.Cursor && p.CursorBlink == q.CursorBlink && p.Scrollback == q.Scrollback &&
+	return p.Cursor == q.Cursor && p.CursorBlink == q.CursorBlink && p.Scrollback == q.Scrollback && p.ClipboardWrite == q.ClipboardWrite &&
 		p.RightClickPaste == q.RightClickPaste && (!p.RightClickPaste || p.CopyOnSelect == q.CopyOnSelect)
 }
 
@@ -161,7 +162,9 @@ func (p terminalPrefs) options(conn io.ReadWriteCloser) terminal.Options {
 		NoBlink:       !p.CursorBlink,
 		Scrollback:    p.scrollback(),
 		CopyOnSelect:  p.copyOnSelect(),
-		Padding:       terminal.Padding{X: 8, Y: 6},
+		// Off by default: a remote program could put a command there to be pasted.
+		NoClipboardWrite: !p.ClipboardWrite,
+		Padding:          terminal.Padding{X: 8, Y: 6},
 	}
 	// A secondary click pastes. With copy on select the selection is already
 	// copied, so it pastes over it, as PuTTY does; otherwise it copies a

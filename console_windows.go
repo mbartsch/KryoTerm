@@ -21,22 +21,6 @@ func hideConsoleWindow(cmd *exec.Cmd) *exec.Cmd {
 	return cmd
 }
 
-// attachParentConsole lets the GUI-subsystem executable print to the console
-// it was started from, for --web, unless its output is already redirected.
-func attachParentConsole() {
-	if handle, err := syscall.GetStdHandle(syscall.STD_OUTPUT_HANDLE); err == nil && handle != 0 && handle != syscall.InvalidHandle {
-		return
-	}
-	attach := syscall.NewLazyDLL("kernel32.dll").NewProc("AttachConsole")
-	const attachParentProcess = ^uintptr(0) // ATTACH_PARENT_PROCESS (-1)
-	if ok, _, _ := attach.Call(attachParentProcess); ok == 0 {
-		return
-	}
-	if console, err := os.OpenFile("CONOUT$", os.O_WRONLY, 0); err == nil {
-		os.Stdout, os.Stderr = console, console
-	}
-}
-
 // showFatalError shows a message box without the UI toolkit, for when the
 // app itself could not run.
 func showFatalError(title, message string) {

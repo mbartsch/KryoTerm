@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
-	"net/http"
 	"os"
 	"os/exec"
 	"strconv"
@@ -68,21 +67,4 @@ func parseHostKeys(host string, port uint16, scan string) []scannedHostKey {
 		keys = append(keys, scannedHostKey{KnownHost{Host: host, Port: port, Key: key}, "SHA256:" + base64.RawStdEncoding.EncodeToString(digest[:])})
 	}
 	return keys
-}
-
-func (w *workspace) handleScanHostKeys(response http.ResponseWriter, request *http.Request) {
-	var target struct {
-		Address string `json:"address"`
-		Port    uint16 `json:"port"`
-	}
-	if err := decodeBody(response, request, &target); err != nil {
-		http.Error(response, "Invalid SSH host", http.StatusBadRequest)
-		return
-	}
-	keys, err := w.scanHostKeys(request.Context(), target.Address, target.Port)
-	if err != nil {
-		writeServiceError(response, request, err, http.StatusBadGateway)
-		return
-	}
-	respond(response, keys)
 }

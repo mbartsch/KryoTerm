@@ -9,7 +9,6 @@ import (
 	"encoding/pem"
 	"fmt"
 	"math/big"
-	"net/http"
 	"strings"
 )
 
@@ -59,21 +58,4 @@ func generateKey(algorithm, label string) (KeyEntry, []byte, error) {
 	}
 	result.Public += base64.StdEncoding.EncodeToString(public) + " " + label
 	return result, private, nil
-}
-
-func (w *workspace) handleGenerateKey(response http.ResponseWriter, request *http.Request) {
-	var choice struct {
-		Label     string `json:"label"`
-		Algorithm string `json:"algorithm"`
-	}
-	if err := decodeBody(response, request, &choice); err != nil || len(choice.Label) > 512 {
-		http.Error(response, "Invalid key request", http.StatusBadRequest)
-		return
-	}
-	data, err := w.generateKey(choice.Label, choice.Algorithm)
-	if err != nil {
-		writeServiceError(response, request, err, http.StatusBadRequest)
-		return
-	}
-	respond(response, data)
 }

@@ -4,9 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -30,12 +28,6 @@ func TestServiceSessions(t *testing.T) {
 	if _, err := w.createSession(sessionOptions{Destination: "-oProxyCommand=x"}); statusOf(err) != http.StatusBadRequest {
 		t.Fatalf("invalid destination: %v", err)
 	}
-	if _, err := w.readSession("missing", 0); statusOf(err) != http.StatusNotFound {
-		t.Fatalf("missing session read: %v", err)
-	}
-	if err := w.resizeSession("missing", 0, 10); statusOf(err) != http.StatusBadRequest {
-		t.Fatalf("empty size: %v", err)
-	}
 	info, err := w.createSession(sessionOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +39,7 @@ func TestServiceSessions(t *testing.T) {
 		t.Fatalf("reconnect of a running session: %v", err)
 	}
 	if info.Interactive {
-		if err := w.resizeSession(info.ID, 30, 100); err != nil {
+		if err := w.lookup(info.ID).resize(30, 100); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -58,7 +50,7 @@ func TestServiceSessions(t *testing.T) {
 	if info.Interactive {
 		enter = "\r"
 	}
-	if err := w.writeSession(info.ID, []byte("echo kryoterm-service"+enter+"exit"+enter)); err != nil {
+	if err := s.writeInput([]byte("echo kryoterm-service" + enter + "exit" + enter)); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -66,9 +58,11 @@ func TestServiceSessions(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("shell did not exit")
 	}
-	chunk, err := w.readSession(info.ID, 0)
-	if err != nil || !chunk.Closed || !strings.Contains(string(chunk.Output), "kryoterm-service") {
-		t.Fatalf("chunk %+v, %v", chunk, err)
+	s.mu.Lock()
+	output, closed := string(s.output), s.closed
+	s.mu.Unlock()
+	if !closed || !strings.Contains(output, "kryoterm-service") {
+		t.Fatalf("closed %v, output %q", closed, output)
 	}
 	var streamed strings.Builder
 	buffer := make([]byte, 4096)
@@ -185,24 +179,6 @@ func TestServiceFileTargets(t *testing.T) {
 	}
 }
 
-func TestWriteServiceError(t *testing.T) {
-	for _, test := range []struct {
-		err  error
-		code int
-		body string
-	}{
-		{errSessionNotFound, http.StatusNotFound, "404 page not found\n"},
-		{failuref(http.StatusConflict, "busy"), http.StatusConflict, "busy\n"},
-		{errors.New("plain"), http.StatusBadGateway, "plain\n"},
-	} {
-		recorder := httptest.NewRecorder()
-		writeServiceError(recorder, httptest.NewRequest("GET", "/", nil), test.err, http.StatusBadGateway)
-		if recorder.Code != test.code || recorder.Body.String() != test.body {
-			t.Errorf("%v answered %d %q", test.err, recorder.Code, recorder.Body.String())
-		}
-	}
-}
-
 func TestConnectRequest(t *testing.T) {
 	options, files, err := connectRequest("Serial", " COM3 ", "115200")
 	if err != nil || files != nil || options.Protocol != "serial" || options.Address != "COM3" || options.Baud != 115200 {
@@ -255,55 +231,4 @@ func TestReadEditor(t *testing.T) {
 func fileExists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
-}
-
-// stalledBody is a request body that never ends until released.
-type stalledBody struct{ release chan struct{} }
-
-func (b stalledBody) Read(p []byte) (int, error) {
-	<-b.release
-	return 0, io.EOF
-}
-
-func TestEditHandlerReadsBodyOutsideStoreLock(t *testing.T) {
-	store, err := OpenStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	w := &workspace{store: store, ctx: context.Background(), sessions: make(map[string]*session)}
-	mux := http.NewServeMux()
-	w.registerStoreRoutes(mux)
-	body := stalledBody{release: make(chan struct{})}
-	finished := make(chan int, 1)
-	go func() {
-		recorder := httptest.NewRecorder()
-		mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/data/snippets", body))
-		finished <- recorder.Code
-	}()
-	time.Sleep(50 * time.Millisecond)
-	// A store write must not wait for the stalled client.
-	saved := make(chan error, 1)
-	go func() {
-		_, err := w.saveCollection("snippets", []byte(`{"name":"other","script":"true"}`))
-		saved <- err
-	}()
-	select {
-	case err := <-saved:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(2 * time.Second):
-		close(body.release)
-		t.Fatal("a stalled request body held the store lock")
-	}
-	close(body.release)
-	if code := <-finished; code != http.StatusBadRequest {
-		t.Fatalf("empty body answered %d", code)
-	}
-	// The size limit and its status are unchanged.
-	recorder := httptest.NewRecorder()
-	mux.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/data/snippets", strings.NewReader(strings.Repeat(" ", 4<<20+1))))
-	if recorder.Code != http.StatusBadRequest {
-		t.Fatalf("oversized body answered %d", recorder.Code)
-	}
 }

@@ -18,8 +18,8 @@ import (
 	"time"
 )
 
-// serviceError is a failure of a workspace operation with the HTTP status
-// the browser API answers it with. The native UI shows only its message.
+// serviceError is a failure of a workspace operation with a status that
+// says what kind it is; the UI shows only its message.
 type serviceError struct {
 	status int
 	err    error
@@ -39,21 +39,6 @@ var (
 	errSelectFile         = errors.New("select a file to download")
 	errInvalidDestination = errors.New("invalid destination path")
 )
-
-// writeServiceError answers err with its status, or fallback for errors
-// that carry none. Not found answers as http.NotFound does.
-func writeServiceError(rw http.ResponseWriter, r *http.Request, err error, fallback int) {
-	status := fallback
-	var known *serviceError
-	if errors.As(err, &known) {
-		status = known.status
-	}
-	if status == http.StatusNotFound {
-		http.NotFound(rw, r)
-		return
-	}
-	http.Error(rw, err.Error(), status)
-}
 
 // decodeJSON decodes exactly one JSON value without unknown fields, as
 // decodeBody does for request bodies.
@@ -101,34 +86,6 @@ func (w *workspace) createSession(request sessionOptions) (sessionInfo, error) {
 	return info, nil
 }
 
-type sessionChunk struct {
-	Output []byte `json:"output"`
-	Offset int64  `json:"offset"`
-	Next   int64  `json:"next"`
-	Closed bool   `json:"closed"`
-}
-
-// readSession returns the buffered output from after, or from the oldest
-// byte kept when after is outside the buffer.
-func (w *workspace) readSession(id string, after int64) (sessionChunk, error) {
-	s := w.lookup(id)
-	if s == nil {
-		return sessionChunk{}, errSessionNotFound
-	}
-	return s.read(after), nil
-}
-
-func (s *session) read(after int64) sessionChunk {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	end := s.offset + int64(len(s.output))
-	if after < s.offset || after > end {
-		after = s.offset
-	}
-	data := append([]byte(nil), s.output[after-s.offset:]...)
-	return sessionChunk{data, after, end, s.closed}
-}
-
 // writeInput sends data to the session's program. Windows shells without a
 // pseudo-console read CRLF line endings.
 func (s *session) writeInput(data []byte) error {
@@ -145,14 +102,6 @@ func (s *session) writeInput(data []byte) error {
 	return nil
 }
 
-func (w *workspace) writeSession(id string, data []byte) error {
-	s := w.lookup(id)
-	if s == nil {
-		return errSessionNotFound
-	}
-	return s.writeInput(data)
-}
-
 func (s *session) resize(rows, cols uint16) error {
 	if rows == 0 || cols == 0 {
 		return failuref(http.StatusBadRequest, "Invalid terminal dimensions")
@@ -163,17 +112,6 @@ func (s *session) resize(rows, cols uint16) error {
 		}
 	}
 	return nil
-}
-
-func (w *workspace) resizeSession(id string, rows, cols uint16) error {
-	if rows == 0 || cols == 0 {
-		return failuref(http.StatusBadRequest, "Invalid terminal dimensions")
-	}
-	s := w.lookup(id)
-	if s == nil {
-		return errSessionNotFound
-	}
-	return s.resize(rows, cols)
 }
 
 // closeSession forgets the session and stops its program.
