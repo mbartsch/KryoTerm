@@ -60,10 +60,64 @@ jobs:
             *) go build -o "dist/$BINARY" . ;;
           esac
 
+      - name: Download pinned terminal library
+        run: |
+          platform="$(go env GOOS)-$(go env GOARCH)"
+          manifest=../mygo-local/plugins/terminal/mygo-plugin.json
+          library=$(jq -ce --arg platform "$platform" '.libraries[] | select(.name == "libghostty-vt") | .files[$platform]' "$manifest")
+          name=$(jq -er '.name' <<< "$library")
+          mkdir -p package-input
+          curl --retry 3 -fsSL "$(jq -er '.url' <<< "$library")" -o "package-input/$name"
+          checksum=$(jq -er '.sha256' <<< "$library")
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            printf '%s  %s\n' "$checksum" "package-input/$name" | shasum -a 256 -c -
+          else
+            printf '%s  %s\n' "$checksum" "package-input/$name" | sha256sum -c -
+          fi
+          source=$(jq -er '.libraries[] | select(.name == "libghostty-vt") | .source' "$manifest")
+          curl --retry 3 -fsSL "https://raw.githubusercontent.com/ghostty-org/ghostty/${source##*/}/LICENSE" -o package-input/Ghostty-LICENSE.txt
+
+      - name: Package Linux installer
+        if: runner.os == 'Linux'
+        run: |
+          test -s dist/kyroterm-linux-amd64
+          cp dist/kyroterm-linux-amd64 package-input/kyroterm
+          cat packaging/install-linux.sh > dist/kyroterm-linux-amd64-install.sh
+          tar -czf - -C package-input kyroterm libghostty-vt.so Ghostty-LICENSE.txt >> dist/kyroterm-linux-amd64-install.sh
+
+      - name: Package Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install nsis --version=3.13.0 --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" packaging/windows.nsi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path dist/kyroterm-windows-amd64-setup.exe)) { throw 'Windows installer missing' }
+
+      - name: Package macOS disk image
+        if: runner.os == 'macOS'
+        env:
+          BINARY: ${{ matrix.binary }}
+        run: |
+          staging=$(mktemp -d)
+          app="$staging/KyroTerm.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          install -m 755 "dist/$BINARY" "$app/Contents/MacOS/kyroterm"
+          cp packaging/Info.plist "$app/Contents/Info.plist"
+          cp package-input/{libghostty-vt.dylib,Ghostty-LICENSE.txt} "$app/Contents/Resources/"
+          plutil -lint "$app/Contents/Info.plist"
+          codesign --force --sign - "$app/Contents/Resources/libghostty-vt.dylib"
+          codesign --force --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          ln -s /Applications "$staging/Applications"
+          hdiutil create -volname KyroTerm -srcfolder "$staging" -format UDZO "dist/$BINARY.dmg"
+          hdiutil verify "dist/$BINARY.dmg"
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.binary }}
-          path: dist/${{ matrix.binary }}
+          path: dist/
           if-no-files-found: error
 
   release:

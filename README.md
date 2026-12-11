@@ -2,6 +2,21 @@
 
 KyroTerm opens as a native desktop window. The interface is built with [MyGo](https://github.com/egoist/mygo) v1.0.0-beta.10 in native UI mode, with no webview. Terminals use MyGo's terminal plugin, which renders with libghostty-vt.
 
+## Install
+
+- **Windows x86-64** — Run `kyroterm-windows-amd64-setup.exe`, then open KyroTerm from the Start menu.
+- **macOS** — Open `kyroterm-macos-arm64.dmg` on Apple Silicon or `kyroterm-macos-amd64.dmg` on Intel. Drag KyroTerm into Applications. The disk images are not notarized.
+
+### Linux
+
+Download `kyroterm-linux-amd64-install.sh` from the GitHub release. On x86-64 Linux, run:
+
+```sh
+sudo sh ./kyroterm-linux-amd64-install.sh
+```
+
+The script installs the bundled executable at `/usr/local/bin/kyroterm`. To install just for your account, run `sh ./kyroterm-linux-amd64-install.sh --user` without `sudo`. This installs to `~/.local/bin/kyroterm`. Both modes install `libghostty-vt.so` beside the executable. Run `kyroterm` if the install directory is on your `PATH`. SSH and SFTP use system OpenSSH.
+
 ## Build
 
 Build with Go 1.27.3 or later, the minimum MyGo requires.
@@ -124,3 +139,7 @@ Builds tagged `e2e` include MyGo's automation plugin. Set `MYGO_AUTOMATION` to a
 ```sh
 go build -tags e2e -o kyroterm-e2e.exe .
 ```
+
+## Roadmap
+
+- Embed SSH and SFTP clients in KyroTerm so packaged builds can connect without a system OpenSSH installation.
