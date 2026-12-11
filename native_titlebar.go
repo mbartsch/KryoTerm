@@ -34,8 +34,10 @@ func newWindowFrame(window func() *mygo.Window) *windowFrame {
 	return &windowFrame{window: window, maximized: ui.NewSignal(false)}
 }
 
-// track follows the window's maximized state, for the maximize button.
+// track gives the window the app icon and follows its maximized state, for
+// the maximize button.
 func (f *windowFrame) track(w *mygo.Window) {
+	_ = w.SetIcon(appIcon) // a missing title bar or taskbar icon is not worth failing over
 	w.OnResize(func() {
 		maximized := w.IsMaximized()
 		w.Update(func() { f.maximized.Set(maximized) })
