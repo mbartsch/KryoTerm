@@ -49,6 +49,14 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
+      - name: Embed Windows application icon
+        if: runner.os == 'Windows'
+        run: |
+          mkdir -p package-input
+          magick resources/icon.png -define icon:auto-resize=256,64,48,32,16 package-input/KyroTerm.ico
+          printf '1 ICON "package-input/KyroTerm.ico"\n' > package-input/KyroTerm.rc
+          windres --target=pe-x86-64 -i package-input/KyroTerm.rc -o kyroterm_windows_amd64.syso
+
       - name: Build release binary
         env:
           BINARY: ${{ matrix.binary }}
