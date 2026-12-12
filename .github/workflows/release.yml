@@ -75,6 +75,7 @@ jobs:
           library=$(jq -ce --arg platform "$platform" '.libraries[] | select(.name == "libghostty-vt") | .files[$platform]' "$manifest")
           name=$(jq -er '.name' <<< "$library")
           mkdir -p package-input
+          cp LICENSE package-input/KyroTerm-LICENSE.txt
           curl --retry 3 -fsSL "$(jq -er '.url' <<< "$library")" -o "package-input/$name"
           checksum=$(jq -er '.sha256' <<< "$library")
           if [[ "$RUNNER_OS" == macOS ]]; then
@@ -91,12 +92,13 @@ jobs:
           test -s dist/kyroterm-linux-amd64
           cp dist/kyroterm-linux-amd64 package-input/kyroterm
           cat packaging/install-linux.sh > dist/kyroterm-linux-amd64-install.sh
-          tar -czf - -C package-input kyroterm libghostty-vt.so Ghostty-LICENSE.txt >> dist/kyroterm-linux-amd64-install.sh
+          tar -czf - -C package-input kyroterm libghostty-vt.so KyroTerm-LICENSE.txt Ghostty-LICENSE.txt >> dist/kyroterm-linux-amd64-install.sh
 
       - name: Package Windows installer
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          Get-Content package-input/KyroTerm-LICENSE.txt, package-input/Ghostty-LICENSE.txt | Set-Content -Encoding utf8BOM package-input/Installer-LICENSE.txt
           choco install nsis --version=3.13.0 --yes --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" packaging/windows.nsi
@@ -113,7 +115,7 @@ jobs:
           mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
           install -m 755 "dist/$BINARY" "$app/Contents/MacOS/kyroterm"
           cp packaging/Info.plist "$app/Contents/Info.plist"
-          cp package-input/{libghostty-vt.dylib,Ghostty-LICENSE.txt} "$app/Contents/Resources/"
+          cp package-input/{libghostty-vt.dylib,KyroTerm-LICENSE.txt,Ghostty-LICENSE.txt} "$app/Contents/Resources/"
           plutil -lint "$app/Contents/Info.plist"
           codesign --force --sign - "$app/Contents/Resources/libghostty-vt.dylib"
           codesign --force --sign - "$app"

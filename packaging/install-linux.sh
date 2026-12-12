@@ -19,7 +19,7 @@ staged=$(mktemp -d "$bindir/.kyroterm.XXXXXX")
 trap 'rm -rf -- "$staged"' EXIT
 trap 'exit 1' HUP INT TERM
 tail -n "+$payload_line" -- "$0" > "$staged/payload.tar.gz"
-for file in kyroterm libghostty-vt.so Ghostty-LICENSE.txt; do
+for file in kyroterm libghostty-vt.so KyroTerm-LICENSE.txt Ghostty-LICENSE.txt; do
     if ! tar -xOzf "$staged/payload.tar.gz" -- "$file" > "$staged/$file" || [ ! -s "$staged/$file" ]; then
         printf 'Installer payload is missing or damaged: %s\n' "$file" >&2
         exit 1
@@ -28,6 +28,7 @@ done
 chmod 0755 "$staged/kyroterm"
 chmod 0644 "$staged/libghostty-vt.so"
 install -Dm0644 -T -- "$staged/Ghostty-LICENSE.txt" "$prefix/share/doc/kyroterm/Ghostty-LICENSE.txt"
+install -Dm0644 -T -- "$staged/KyroTerm-LICENSE.txt" "$prefix/share/doc/kyroterm/KyroTerm-LICENSE.txt"
 mv -fT -- "$staged/libghostty-vt.so" "$bindir/libghostty-vt.so"
 mv -fT -- "$staged/kyroterm" "$bindir/kyroterm"
 printf 'Installed KyroTerm to %s\n' "$bindir/kyroterm"

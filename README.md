@@ -143,3 +143,7 @@ go build -tags e2e -o kyroterm-e2e.exe .
 ## Roadmap
 
 - Embed SSH and SFTP clients in KyroTerm so packaged builds can connect without a system OpenSSH installation.
+
+## License
+
+KyroTerm is licensed under the [GNU Affero General Public License, version 3 only](LICENSE). The bundled Ghostty terminal library is distributed under its MIT license. GitHub releases link to the source for each release tag, including the MyGo patches and release build workflow.
