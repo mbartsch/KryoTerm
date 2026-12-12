@@ -1,14 +1,19 @@
 Unicode true
 Name "KyroTerm"
 OutFile "..\dist\kyroterm-windows-amd64-setup.exe"
+!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\KyroTerm"
 InstallDir "$LOCALAPPDATA\Programs\KyroTerm"
+InstallDirRegKey HKCU "${UNINSTALL_KEY}" "InstallLocation"
 RequestExecutionLevel user
 
+LicenseText "Review and accept the license for the bundled Ghostty terminal library to continue."
+LicenseData "..\package-input\Ghostty-LICENSE.txt"
+LicenseForceSelection checkbox "I accept the license terms"
+Page license
+Page directory
 Page instfiles
 UninstPage uninstConfirm
 UninstPage instfiles
-
-!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\KyroTerm"
 
 Section "Install"
     SetOutPath "$INSTDIR"
@@ -18,6 +23,7 @@ Section "Install"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     CreateShortcut "$SMPROGRAMS\KyroTerm.lnk" "$INSTDIR\kyroterm.exe"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "KyroTerm"
+    WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
     WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
     WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
