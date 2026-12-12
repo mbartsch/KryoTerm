@@ -1,6 +1,6 @@
 # KyroTerm
 
-KyroTerm opens as a native desktop window. The interface is built with [MyGo](https://github.com/egoist/mygo) v1.0.0-beta.10 in native UI mode, with no webview. Terminals use MyGo's terminal plugin, which renders with libghostty-vt.
+KyroTerm opens as a native desktop window. The interface is built with [MyGo](https://github.com/egoist/mygo) v1.0.0-beta.12 in native UI mode, with no webview. Terminals use MyGo's terminal plugin, which renders with libghostty-vt.
 
 ## Install
 
@@ -29,16 +29,16 @@ KyroTerm builds against a patched copy of MyGo, through this line in `go.mod`:
 replace github.com/egoist/mygo => ../mygo-local
 ```
 
-`../mygo-local` is MyGo v1.0.0-beta.10 plus the terminal edit menu API in `patches/mygo-beta10-terminal-edit.patch` and a data race fix in `patches/mygo-beta10-terminal-race.patch`, on the branch `kyroterm-beta10` of the MyGo clone in `../mygo`. To set up the copy on another machine, from this folder:
+`../mygo-local` is MyGo v1.0.0-beta.12 plus patches for the terminal edit menu API and title-bar focus. It uses the branch `kyroterm-beta12` of the MyGo clone in `../mygo`. To set up the copy, run these commands from this folder:
 
 ```sh
 git clone https://github.com/egoist/mygo.git ../mygo
-git -C ../mygo worktree add -b kyroterm-beta10 ../mygo-local v1.0.0-beta.10
-git -C ../mygo-local apply "$PWD/patches/mygo-beta10-terminal-edit.patch"
-git -C ../mygo-local apply "$PWD/patches/mygo-beta10-terminal-race.patch"
+git -C ../mygo worktree add -b kyroterm-beta12 ../mygo-local v1.0.0-beta.12
+git -C ../mygo-local apply "$PWD/patches/mygo-beta12-terminal-edit.patch"
+git -C ../mygo-local apply "$PWD/patches/mygo-beta12-window-focus.patch"
 ```
 
-The race fix was merged upstream after v1.0.0-beta.10 (commit f6006661). When upgrading MyGo, drop the race patch if the release includes that commit, and retain the terminal edit menu patch until its API is available upstream.
+Upstream pull requests track the [terminal edit menu API](https://github.com/egoist/mygo/pull/3568) and [title-bar focus fix](https://github.com/egoist/mygo/pull/3569).
 
 ```sh
 go build .                                  # development build

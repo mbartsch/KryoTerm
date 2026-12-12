@@ -11,6 +11,28 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestTitleBarPreservesInputFocus(t *testing.T) {
+	frame := newWindowFrame(nil)
+	command := ui.NewSignal("")
+	tt := ui.NewTester(func() {
+		ui.Column().Children(func() {
+			frame.titleBar(func() { ui.Spacer() })
+			ui.TextInput(command).Label("Command").Focus()
+		})
+	}, 600, 300)
+	t.Cleanup(tt.Close)
+
+	tt.SetFocused(false)
+	tt.SetFocused(true)
+	tt.ClickAt(ui.Point{X: 300, Y: 20})
+	if tt.WindowDrags() != 1 {
+		t.Fatal("click did not reach the title-bar drag handle")
+	}
+	if !tt.Focused("Command") {
+		t.Fatal("title-bar click dropped input focus")
+	}
+}
+
 func TestNativeViewSmoke(t *testing.T) {
 	store, err := OpenStore(t.TempDir())
 	if err != nil {

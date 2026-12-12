@@ -2,7 +2,7 @@ module kyroterm
 
 go 1.27.3
 
-require github.com/egoist/mygo v1.0.0-beta.10
+require github.com/egoist/mygo v1.0.0-beta.12
 
 require (
 	github.com/ebitengine/purego v0.11.1 // indirect
